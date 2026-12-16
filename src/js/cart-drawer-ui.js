@@ -223,7 +223,7 @@ export function initCartDrawerUI(showToast) {
         </button>
 
         <div class="drawer-trust-icons" style="margin-top: 10px; display: flex; align-items: center; justify-content: center; gap: 10px; font-size: 0.78rem; color: #64748b;">
-          <span><i class="ri-shield-check-fill"></i> SBI UPI / BharatQR • WhatsApp • GPay • COD</span>
+          <span><i class="ri-shield-check-fill"></i> WhatsApp Pay (+91 94471 23450) • Cash on Delivery (COD)</span>
         </div>
       `;
 

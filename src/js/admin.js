@@ -243,15 +243,15 @@ function renderOrders() {
     const paymentBadgeText = isCod
       ? "💵 COD"
       : (isPaymentVerified
-        ? `✓ UPI Verified (₹${(verifiedAmt ?? expectedAmt).toLocaleString("en-IN")})`
+        ? `✓ Paid (₹${(verifiedAmt ?? expectedAmt).toLocaleString("en-IN")})`
         : (isPaymentMismatch
           ? `⚠️ Short Payment (${verifiedAmt !== null ? `₹${verifiedAmt}` : "Mismatch"})`
-          : (order.paymentId ? "⏳ Verify Yono SBI" : "💬 WhatsApp UPI (Verify)")));
+          : (order.paymentId ? "⏳ Verify UTR" : "💬 WhatsApp Pay (Verify)")));
 
     const waText = encodeURIComponent(
       isPaymentMismatch
-        ? `Hello ${order.customerName},\nRegarding your Keerthi Bakery order *${order.id}* (Total: ₹${expectedAmt}):\nWe received *₹${verifiedAmt ?? 0}* instead of *₹${expectedAmt}* in Yono SBI${order.paymentId ? ` (UTR: ${order.paymentId})` : ""}.\nPlease pay the remaining *₹${shortfall || expectedAmt}* to our official UPI ID (sbibhim.022211900923359-ym674480@sbipay) so we can pack and dispatch your snacks!`
-        : `Hello ${order.customerName},\nThis is Keerthi Bakery regarding your order *${order.id}*.\nStatus: ${order.status}${order.status === "Dispatched" ? " (Dispatched via India Post Speed Post)" : ""}${trackingMsg}\nTotal: ₹${order.total} (${isCod ? 'Payable upon delivery' : (order.paymentId ? `Paid via UPI • UTR: ${order.paymentId}` : 'SBI UPI / BharatQR')})\nFresh snacks from our Kadavathur facility will reach you soon!`
+        ? `Hello ${order.customerName},\nRegarding your Keerthi Bakery order *${order.id}* (Total: ₹${expectedAmt}):\nWe received *₹${verifiedAmt ?? 0}* instead of *₹${expectedAmt}*.\nPlease pay the remaining *₹${shortfall || expectedAmt}* on WhatsApp so we can pack and dispatch your snacks!`
+        : `Hello ${order.customerName},\nThis is Keerthi Bakery regarding your order *${order.id}*.\nStatus: ${order.status}${order.status === "Dispatched" ? " (Dispatched via India Post Speed Post)" : ""}${trackingMsg}\nTotal: ₹${order.total} (${isCod ? 'Payable upon delivery' : 'WhatsApp Pay'})\nFresh snacks from our Kadavathur facility will reach you soon!`
     );
 
     return `
@@ -323,10 +323,10 @@ function renderOrders() {
             </div>
 
             ${!isCod ? `
-              <!-- Cross-Verify Payment Amount Received in Yono SBI -->
+              <!-- Cross-Verify Payment Amount Received on WhatsApp -->
               <div class="payment-verify-box ${isPaymentVerified ? 'verified' : (isPaymentMismatch ? 'mismatch' : 'pending')}">
                 <div class="payment-verify-header">
-                  <span>🏦 Cross-Verify in Yono SBI</span>
+                  <span>💬 Cross-Verify WhatsApp Payment</span>
                   <strong>${isPaymentVerified ? `✓ Matched ₹${(verifiedAmt ?? expectedAmt).toLocaleString('en-IN')}` : (isPaymentMismatch ? `⚠️ Short ₹${shortfall.toLocaleString('en-IN')}` : `Check ₹${expectedAmt.toLocaleString('en-IN')}`)}</strong>
                 </div>
                 <div class="payment-verify-sub">

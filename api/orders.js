@@ -240,9 +240,10 @@ export default async function handler(req, res) {
       }
 
       const isCod = String(paymentMethod || "").toUpperCase().includes("COD");
+      const isWhatsAppPay = String(paymentMethod || "").toUpperCase().includes("WHATSAPP");
       const cleanPaymentId = paymentId ? String(paymentId).replace(/\s+/g, "") : null;
 
-      if (!isCod) {
+      if (!isCod && !isWhatsAppPay) {
         if (!cleanPaymentId || !/^\d{12}$/.test(cleanPaymentId)) {
           return res.status(400).json({
             error: "A valid 12-digit UPI Transaction ID / UTR is required for UPI orders."
@@ -288,10 +289,12 @@ export default async function handler(req, res) {
         expectedTotal: billCheck.expectedTotal,
         subtotal: Number(subtotal) || billCheck.expectedSubtotal,
         deliveryFee: deliveryFee !== undefined ? Number(deliveryFee) : billCheck.expectedDeliveryFee,
-        declaredPaidAmount: isCod ? 0 : billCheck.expectedTotal,
+        declaredPaidAmount: isCod ? 0 : (isWhatsAppPay ? 0 : billCheck.expectedTotal),
         paymentMethod: paymentMethod || "COD",
         paymentId: cleanPaymentId,
-        paymentStatus: isCod ? "COD (Collect on Delivery)" : "Pending Verification",
+        paymentStatus: isCod
+          ? "COD (Collect on Delivery)"
+          : (isWhatsAppPay ? "Pending WhatsApp Payment" : "Pending Verification"),
         verifiedAmount: null,
         status: "Received"
       };
