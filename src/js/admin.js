@@ -238,7 +238,7 @@ function renderOrders() {
           </div>
           <div class="order-badges-right">
             <span class="payment-method-badge ${isCod ? 'cod' : (isPendingUpi ? 'upi-pending' : 'online')}">
-              ${isCod ? '💵 COD' : (isUpi ? (order.paymentId ? '⚡ SBI UPI (Verify UTR)' : '⏳ UPI (Check Yono SBI)') : '⚡ Online Paid')}
+              ${isCod ? '💵 COD' : (isUpi ? (order.paymentId ? '⚡ SBI UPI (Verify UTR)' : '💬 WhatsApp UPI (Verify)') : '⚡ Online Paid')}
             </span>
             <span class="order-status-badge ${statusClass}">${order.status || 'Received'}</span>
           </div>

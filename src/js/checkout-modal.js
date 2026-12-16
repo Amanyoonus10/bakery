@@ -9,8 +9,7 @@ export const SBI_MERCHANT_PAYMENT = {
   tid: "YM674480",
   mcc: "5462",
   location: "673506, Kozhikode, Kerala - 673506",
-  qrImage: "/images/sbi_upi_qr.png",
-  qrCardImage: "/images/sbi_yono_merchant_card.jpg"
+  whatsappNumber: "919447123450"
 };
 
 function buildUpiDeepLink(amount, orderRefNote = "Keerthi Bakery Order") {
@@ -23,6 +22,64 @@ function buildUpiDeepLink(amount, orderRefNote = "Keerthi Bakery Order") {
     tn: orderRefNote
   });
   return `upi://pay?${params.toString()}`;
+}
+
+function buildWhatsAppOrderMessage({
+  orderId,
+  customerName,
+  phone,
+  email,
+  address,
+  city,
+  pincode,
+  items,
+  subtotal,
+  discount,
+  couponCode,
+  deliveryFee,
+  total,
+  paymentMethod,
+  isCod
+}) {
+  const itemLines = items.map((i) => {
+    const unit = Number(i.unitPrice ?? i.price ?? 0);
+    const qty = Number(i.quantity || 1);
+    const lineTotal = unit * qty;
+    return `• ${i.name} (${i.weight || "Std"}) x ${qty} — ₹${lineTotal.toLocaleString("en-IN")}`;
+  }).join("\n");
+
+  const lines = [
+    "Hello Keerthi Bakery,",
+    "",
+    isCod
+      ? `I placed Cash on Delivery order *${orderId}* on www.keerthibakery.com.`
+      : `I placed order *${orderId}* on www.keerthibakery.com and would like to complete *UPI Payment of ₹${total.toLocaleString("en-IN")}* on WhatsApp.`,
+    "",
+    "*Customer Details:*",
+    `• Name: ${customerName}`,
+    `• Phone: ${phone}`,
+    ...(email ? [`• Email: ${email}`] : []),
+    `• Address: ${address ? `${address}, ` : ""}${city}${pincode ? ` - ${pincode}` : ""}`,
+    `• Dispatch: India Post Speed Post`,
+    "",
+    "*Order Items:*",
+    itemLines,
+    "",
+    "*Bill Details:*",
+    `• Items Subtotal: ₹${Number(subtotal).toLocaleString("en-IN")}`,
+    ...(discount > 0 ? [`• Discount (${couponCode || "Promo"}): -₹${Number(discount).toLocaleString("en-IN")}`] : []),
+    `• Delivery Fee: ${deliveryFee === 0 ? "FREE" : `₹${Number(deliveryFee).toLocaleString("en-IN")}`}`,
+    `• *Total ${isCod ? "Payable (COD)" : "Amount to Pay"}:* ₹${Number(total).toLocaleString("en-IN")}`,
+    `• *Payment Mode:* ${paymentMethod}`,
+    ...(!isCod ? [`• *Merchant UPI ID:* ${SBI_MERCHANT_PAYMENT.upiId}`, "", "Please confirm/share UPI payment request so I can pay and share the screenshot."] : [])
+  ];
+
+  return lines.join("\n");
+}
+
+function buildWhatsAppUrl(orderData) {
+  const text = buildWhatsAppOrderMessage(orderData);
+  return `https://wa.me/${SBI_MERCHANT_PAYMENT.whatsappNumber}?text=${encodeURIComponent(text)}`;
 }
 
 export function initCheckoutModal(showToast) {
@@ -56,7 +113,6 @@ export function initCheckoutModal(showToast) {
   function renderCheckoutSteps() {
     const summary = cart.getSummary();
     const pendingUpiOrderId = "KB-UPI-" + Math.floor(100000 + Math.random() * 900000);
-    const upiDeepLink = buildUpiDeepLink(summary.grandTotal, `Order ${pendingUpiOrderId}`);
 
     modalContent.innerHTML = `
       <div class="checkout-layout">
@@ -129,68 +185,42 @@ export function initCheckoutModal(showToast) {
                 <label class="payment-option selected">
                   <input type="radio" name="payment_method" value="upi" checked>
                   <div class="payment-meta">
-                    <div class="payment-name">⚡ SBI UPI / BharatQR (GPay • PhonePe • BHIM • Paytm)</div>
-                    <div class="payment-desc">Zero transaction fee • Scan QR or pay directly to REAL KEERTHI BAKERY</div>
+                    <div class="payment-name">💬 WhatsApp UPI Pay (GPay • PhonePe • BHIM • Paytm)</div>
+                    <div class="payment-desc">Send order details on WhatsApp &amp; pay exact ₹${summary.grandTotal.toLocaleString('en-IN')} via UPI</div>
                   </div>
                   <span class="pay-tag" style="background:#e8f5ed; color:#166534; font-weight:800;">Recommended</span>
                 </label>
 
-                <!-- Inline Yono SBI Merchant QR Panel -->
+                <!-- Clean WhatsApp + SBI UPI Info Panel (No QR) -->
                 <div class="sbi-upi-panel active" id="sbi-upi-payment-panel">
                   <div class="sbi-merchant-header">
                     <div class="sbi-merchant-badges">
-                      <span class="sbi-brand-chip">yono SBI Merchant</span>
-                      <span class="sbi-bharatqr-chip">BharatQR • SBI Payments</span>
+                      <span class="sbi-brand-chip">WhatsApp UPI Pay</span>
+                      <span class="sbi-bharatqr-chip">SBI Payments • Zero Fee</span>
                     </div>
-                    <span class="sbi-verified-chip">✓ Verified Outlet</span>
+                    <span class="sbi-verified-chip">✓ Verified Merchant</span>
                   </div>
 
                   <div class="sbi-amount-banner">
                     <div>
-                      <span>Amount to Pay via UPI:</span>
+                      <span>Order Total (UPI Pay):</span>
                       <div class="sbi-order-ref-sub">Order Ref: <code>${pendingUpiOrderId}</code></div>
                     </div>
                     <strong>₹${summary.grandTotal.toLocaleString('en-IN')}</strong>
                   </div>
 
-                  <div class="sbi-qr-grid">
-                    <div class="sbi-qr-box">
-                      <img src="${SBI_MERCHANT_PAYMENT.qrImage}" alt="REAL KEERTHI BAKERY SBI BharatQR Code" class="sbi-qr-img">
-                      <div class="sbi-qr-caption">Scan with any UPI / Bank app</div>
-                      <a href="${SBI_MERCHANT_PAYMENT.qrCardImage}" download="Keerthi-Bakery-SBI-QR.jpg" class="btn-save-qr">
-                        ⬇ Save QR Card
-                      </a>
-                    </div>
-
-                    <div class="sbi-details-col">
-                      <div class="sbi-merchant-meta">
-                        <div class="sbi-merchant-name">${SBI_MERCHANT_PAYMENT.outletLabel}</div>
-                        <div class="sbi-merchant-ids">MID: ${SBI_MERCHANT_PAYMENT.mid} • TID: ${SBI_MERCHANT_PAYMENT.tid}</div>
-                        <div class="sbi-merchant-loc">${SBI_MERCHANT_PAYMENT.location}</div>
-                      </div>
-
-                      <div class="sbi-vpa-box">
-                        <span class="sbi-vpa-label">Official UPI ID</span>
-                        <div class="sbi-vpa-row">
-                          <code class="sbi-vpa-code" id="sbi-upi-id-text">${SBI_MERCHANT_PAYMENT.upiId}</code>
-                          <button type="button" class="btn-copy-vpa" id="btn-copy-upi">Copy</button>
-                        </div>
-                      </div>
-
-                      <a href="${upiDeepLink}" class="btn-open-upi-app" id="btn-open-upi-app">
-                        <span>📱 Open UPI App &amp; Pay ₹${summary.grandTotal.toLocaleString('en-IN')}</span>
-                      </a>
-
-                      <div class="sbi-accepted-apps">
-                        Accepts: Yono SBI • BHIM • GPay • PhonePe • Paytm • RuPay/Visa/MC
-                      </div>
+                  <div class="sbi-vpa-box" style="margin-bottom: 10px;">
+                    <span class="sbi-vpa-label">${SBI_MERCHANT_PAYMENT.outletLabel} • Official UPI ID</span>
+                    <div class="sbi-vpa-row">
+                      <code class="sbi-vpa-code" id="sbi-upi-id-text">${SBI_MERCHANT_PAYMENT.upiId}</code>
+                      <button type="button" class="btn-copy-vpa" id="btn-copy-upi">Copy</button>
                     </div>
                   </div>
 
                   <div class="sbi-step-note">
-                    <span class="sbi-step-icon">📸</span>
+                    <span class="sbi-step-icon">💬</span>
                     <div>
-                      <strong>Simple 2-Step Confirmation:</strong> Pay ₹${summary.grandTotal.toLocaleString('en-IN')} above, tap <strong>"I've Paid • Place Order"</strong> below, and share your payment screenshot on WhatsApp on the next screen.
+                      <strong>How it works:</strong> Tap the button below to place your order and automatically open WhatsApp with your <strong>complete item list, delivery address, and ₹${summary.grandTotal.toLocaleString('en-IN')} bill</strong> to complete UPI payment directly with Keerthi Bakery.
                     </div>
                   </div>
                 </div>
@@ -230,9 +260,9 @@ export function initCheckoutModal(showToast) {
               </div>
             </div>
 
-            <button type="submit" id="place-order-btn" class="btn-pay-submit" style="display:flex !important; align-items:center !important; justify-content:center !important; width:100% !important; background:#8d191d !important; background:linear-gradient(135deg, #8d191d 0%, #631013 100%) !important; color:#ffffff !important; border:1px solid rgba(255,255,255,0.25) !important; padding:15px 22px !important; border-radius:10px !important; font-size:1rem !important; font-weight:800 !important; cursor:pointer !important; margin-top:14px !important; box-shadow:0 8px 22px rgba(141,25,29,0.45) !important;">
+            <button type="submit" id="place-order-btn" class="btn-pay-submit" style="display:flex !important; align-items:center !important; justify-content:center !important; width:100% !important; background:#25d366 !important; background:linear-gradient(135deg, #16a34a 0%, #15803d 100%) !important; color:#ffffff !important; border:1px solid rgba(255,255,255,0.25) !important; padding:15px 22px !important; border-radius:10px !important; font-size:1rem !important; font-weight:800 !important; cursor:pointer !important; margin-top:14px !important; box-shadow:0 8px 22px rgba(22,163,74,0.38) !important;">
               <span class="btn-spinner" style="display:none;"></span>
-              <span class="btn-text" style="color:#ffffff !important; font-weight:800 !important; display:inline-block !important;">⚡ I've Paid ₹${summary.grandTotal.toLocaleString('en-IN')} • Place Order</span>
+              <span class="btn-text" style="color:#ffffff !important; font-weight:800 !important; display:inline-block !important;">💬 Place Order &amp; Pay ₹${summary.grandTotal.toLocaleString('en-IN')} on WhatsApp</span>
             </button>
           </form>
         </div>
@@ -308,13 +338,17 @@ export function initCheckoutModal(showToast) {
       return selectedRadio ? selectedRadio.value : "upi";
     }
 
-    function updatePayButtonText() {
+    function updatePayButtonState() {
       const method = getSelectedMethod();
-      if (!btnText) return;
+      if (!btnText || !placeBtn) return;
       if (method === "upi") {
-        btnText.textContent = `⚡ I've Paid ₹${summary.grandTotal.toLocaleString('en-IN')} • Place Order`;
+        btnText.textContent = `💬 Place Order & Pay ₹${summary.grandTotal.toLocaleString('en-IN')} on WhatsApp`;
+        placeBtn.style.setProperty("background", "linear-gradient(135deg, #16a34a 0%, #15803d 100%)", "important");
+        placeBtn.style.setProperty("box-shadow", "0 8px 22px rgba(22, 163, 74, 0.38)", "important");
       } else {
         btnText.textContent = `📦 Confirm Cash on Delivery Order • ₹${summary.grandTotal.toLocaleString('en-IN')}`;
+        placeBtn.style.setProperty("background", "linear-gradient(135deg, #8d191d 0%, #631013 100%)", "important");
+        placeBtn.style.setProperty("box-shadow", "0 8px 22px rgba(141, 25, 29, 0.45)", "important");
       }
     }
 
@@ -354,13 +388,13 @@ export function initCheckoutModal(showToast) {
         if (radio) {
           radio.checked = true;
           syncPaymentPanelVisibility();
-          updatePayButtonText();
+          updatePayButtonState();
         }
       });
     });
 
     syncPaymentPanelVisibility();
-    updatePayButtonText();
+    updatePayButtonState();
 
     form.onsubmit = async (e) => {
       e.preventDefault();
@@ -376,29 +410,52 @@ export function initCheckoutModal(showToast) {
       if (placeBtn) placeBtn.disabled = true;
       if (btnSpinner) btnSpinner.style.display = "inline-block";
 
-      // Case 1: SBI UPI / BharatQR (No UTR box — verify via Yono SBI & WhatsApp screenshot)
+      // Case 1: WhatsApp UPI Pay (No QR — open WhatsApp directly with full order details)
       if (paymentMethod === "upi") {
-        if (btnText) btnText.textContent = "Confirming UPI Order...";
+        if (btnText) btnText.textContent = "Opening WhatsApp with Order Details...";
 
-        setTimeout(() => {
-          const orderItems = [...summary.items];
-          const grandTotal = summary.grandTotal;
-          cart.clear();
-          try {
-            confetti({ particleCount: 140, spread: 90, origin: { y: 0.6 } });
-          } catch (err) {}
-          renderOrderSuccess(pendingUpiOrderId, customerName, phone, city, grandTotal, orderItems, {
-            method: "SBI UPI / BharatQR",
-            paymentId: null,
-            email,
-            address,
-            pincode,
-            subtotal: summary.subtotal,
-            deliveryFee: summary.deliveryFee,
-            discount: summary.discount,
-            couponCode: summary.appliedCoupon?.code || null
-          });
-        }, 550);
+        const orderItems = [...summary.items];
+        const grandTotal = summary.grandTotal;
+        const waUrl = buildWhatsAppUrl({
+          orderId: pendingUpiOrderId,
+          customerName,
+          phone,
+          email,
+          address,
+          city,
+          pincode,
+          items: orderItems,
+          subtotal: summary.subtotal,
+          discount: summary.discount,
+          couponCode: summary.appliedCoupon?.code || null,
+          deliveryFee: summary.deliveryFee,
+          total: grandTotal,
+          paymentMethod: "WhatsApp UPI Pay",
+          isCod: false
+        });
+
+        // Open synchronously on user submit so browser popup blockers allow it
+        try {
+          window.open(waUrl, "_blank", "noopener");
+        } catch (err) {}
+
+        cart.clear();
+        try {
+          confetti({ particleCount: 140, spread: 90, origin: { y: 0.6 } });
+        } catch (err) {}
+
+        renderOrderSuccess(pendingUpiOrderId, customerName, phone, city, grandTotal, orderItems, {
+          method: "WhatsApp UPI Pay",
+          paymentId: null,
+          email,
+          address,
+          pincode,
+          subtotal: summary.subtotal,
+          deliveryFee: summary.deliveryFee,
+          discount: summary.discount,
+          couponCode: summary.appliedCoupon?.code || null,
+          waUrl
+        });
         return;
       }
 
@@ -409,6 +466,23 @@ export function initCheckoutModal(showToast) {
         const orderId = "KB-COD-" + Math.floor(100000 + Math.random() * 900000);
         const orderItems = [...summary.items];
         const grandTotal = summary.grandTotal;
+        const waUrl = buildWhatsAppUrl({
+          orderId,
+          customerName,
+          phone,
+          email,
+          address,
+          city,
+          pincode,
+          items: orderItems,
+          subtotal: summary.subtotal,
+          discount: summary.discount,
+          couponCode: summary.appliedCoupon?.code || null,
+          deliveryFee: summary.deliveryFee,
+          total: grandTotal,
+          paymentMethod: "Cash on Delivery (COD)",
+          isCod: true
+        });
         cart.clear();
         try {
           confetti({ particleCount: 120, spread: 80, origin: { y: 0.6 } });
@@ -422,9 +496,10 @@ export function initCheckoutModal(showToast) {
           subtotal: summary.subtotal,
           deliveryFee: summary.deliveryFee,
           discount: summary.discount,
-          couponCode: summary.appliedCoupon?.code || null
+          couponCode: summary.appliedCoupon?.code || null,
+          waUrl
         });
-      }, 650);
+      }, 550);
     };
   }
 
@@ -432,11 +507,30 @@ export function initCheckoutModal(showToast) {
     const isCod = paymentInfo.method && paymentInfo.method.includes("COD");
     const subtotalAmount = paymentInfo.subtotal ?? (total - (paymentInfo.deliveryFee || 0));
     const deliveryFeeAmount = paymentInfo.deliveryFee || 0;
+    const upiDeepLink = buildUpiDeepLink(total, `Order ${orderId}`);
+    const waUrl = paymentInfo.waUrl || buildWhatsAppUrl({
+      orderId,
+      customerName,
+      phone,
+      email: paymentInfo.email || "",
+      address: paymentInfo.address || "",
+      city,
+      pincode: paymentInfo.pincode || "",
+      items,
+      subtotal: subtotalAmount,
+      discount: paymentInfo.discount || 0,
+      couponCode: paymentInfo.couponCode || null,
+      deliveryFee: deliveryFeeAmount,
+      total,
+      paymentMethod: paymentInfo.method || (isCod ? "Cash on Delivery (COD)" : "WhatsApp UPI Pay"),
+      isCod
+    });
 
     // Persist new order into live Admin Dashboard via serverless API
     try {
       fetch("/api/orders", {
         method: "POST",
+        keepalive: true,
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           id: orderId,
@@ -450,15 +544,11 @@ export function initCheckoutModal(showToast) {
           total,
           subtotal: subtotalAmount,
           deliveryFee: deliveryFeeAmount,
-          paymentMethod: paymentInfo.method || (isCod ? "Cash on Delivery (COD)" : "SBI UPI / BharatQR"),
+          paymentMethod: paymentInfo.method || (isCod ? "Cash on Delivery (COD)" : "WhatsApp UPI Pay"),
           paymentId: paymentInfo.paymentId || null
         })
       }).catch(e => console.warn("Orders API sync warning:", e));
     } catch (e) {}
-
-    const waMessage = isCod
-      ? `Hello Keerthi Bakery,\n\nI just placed order *${orderId}* on www.keerthibakery.com!\n\n*Name:* ${customerName}\n*Phone:* ${phone}\n*Address:* ${paymentInfo.address ? paymentInfo.address + ', ' : ''}${city} - ${paymentInfo.pincode || ''}\n*Payment:* Cash on Delivery (COD)\n*Dispatch:* India Post Speed Post\n*Total:* ₹${total}\n\n*Items:*\n` + items.map(i => `• ${i.name} (${i.weight || 'Std'}) x ${i.quantity}`).join('\n')
-      : `Hello Keerthi Bakery,\n\nI just paid *₹${total}* via *SBI UPI / BharatQR* and placed order *${orderId}* on www.keerthibakery.com!\n(Attaching payment screenshot below 📸)\n\n*Name:* ${customerName}\n*Phone:* ${phone}\n*Address:* ${paymentInfo.address ? paymentInfo.address + ', ' : ''}${city} - ${paymentInfo.pincode || ''}\n*Dispatch:* India Post Speed Post\n*Total Paid:* ₹${total}\n\n*Items:*\n` + items.map(i => `• ${i.name} (${i.weight || 'Std'}) x ${i.quantity}`).join('\n');
 
     modalContent.innerHTML = `
       <div class="order-success-card">
@@ -470,7 +560,7 @@ export function initCheckoutModal(showToast) {
         <p class="success-subtitle">
           ${isCod
             ? `Your fresh snacks order has been placed successfully and assigned for immediate packing at our Kadavathur facility for dispatch via <strong>India Post Speed Post</strong> to <strong>${city}</strong>.`
-            : `Your order is received! Please tap the green button below to <strong>send your UPI payment screenshot on WhatsApp</strong> so we can verify your ₹${total.toLocaleString('en-IN')} payment in Yono SBI and dispatch right away via <strong>India Post Speed Post</strong> to <strong>${city}</strong>.`}
+            : `Your order details are ready on WhatsApp! Complete your <strong>₹${total.toLocaleString('en-IN')} UPI payment</strong> on WhatsApp or via your UPI app below, and we will pack &amp; dispatch immediately via <strong>India Post Speed Post</strong> to <strong>${city}</strong>.`}
         </p>
 
         <div class="order-id-pill" style="display: flex; flex-direction: column; gap: 4px; align-items: center;">
@@ -480,10 +570,10 @@ export function initCheckoutModal(showToast) {
           </div>
           ${!isCod ? `
             <div style="font-size: 12px; color: #b45309; font-weight: 700;">
-              ⏳ SBI UPI / BharatQR • Send payment screenshot on WhatsApp to confirm
+              💬 WhatsApp UPI Pay • ₹${total.toLocaleString('en-IN')}
             </div>
             <div style="font-size: 11px; color: #5a4d41;">
-              Paid to ${SBI_MERCHANT_PAYMENT.outletLabel} (${SBI_MERCHANT_PAYMENT.upiId})
+              UPI ID: <code>${SBI_MERCHANT_PAYMENT.upiId}</code> (${SBI_MERCHANT_PAYMENT.outletLabel})
             </div>
           ` : `
             <div style="font-size: 11px; color: #b45309; font-weight: 600;">
@@ -491,6 +581,15 @@ export function initCheckoutModal(showToast) {
             </div>
           `}
         </div>
+
+        ${!isCod ? `
+          <div class="success-upi-quick-box">
+            <a href="${upiDeepLink}" class="btn-open-upi-app">
+              <span>📱 Open UPI App &amp; Pay ₹${total.toLocaleString('en-IN')}</span>
+            </a>
+            <button type="button" class="btn-copy-vpa" id="btn-copy-success-upi">Copy UPI ID</button>
+          </div>
+        ` : ''}
 
         <div class="order-timeline">
           <div class="timeline-step done">
@@ -514,7 +613,7 @@ export function initCheckoutModal(showToast) {
         <div class="success-items-box">
           <h4>Items in Order:</h4>
           <ul>
-            ${items.map(i => `<li>${i.name} (${i.weight || 'Std'}) x ${i.quantity}</li>`).join('')}
+            ${items.map(i => `<li>${i.name} (${i.weight || 'Std'}) x ${i.quantity} — ₹${((i.unitPrice ?? i.price ?? 0) * (i.quantity || 1)).toLocaleString('en-IN')}</li>`).join('')}
           </ul>
         </div>
 
@@ -538,15 +637,15 @@ export function initCheckoutModal(showToast) {
             <span style="color:#166534; font-weight:700;">${deliveryFeeAmount === 0 ? 'FREE' : `₹${deliveryFeeAmount}`}</span>
           </div>
           <div style="display:flex; justify-content:space-between; font-size:1rem; font-weight:900; color:#8d191d; padding-top:8px; border-top:1px solid rgba(141, 25, 29, 0.15); margin-top:4px;">
-            <span>Total ${isCod ? 'Payable (COD)' : 'Paid via UPI'}</span>
+            <span>Total ${isCod ? 'Payable (COD)' : 'Payable via UPI'}</span>
             <span>₹${total.toLocaleString('en-IN')}</span>
           </div>
         </div>
 
         <div class="success-actions">
-          <a href="https://wa.me/919447123450?text=${encodeURIComponent(waMessage)}" 
+          <a href="${waUrl}" 
              target="_blank" class="btn-whatsapp-order" style="background:#25d366 !important; color:#ffffff !important; padding:12px 22px !important; border-radius:10px !important; font-weight:800 !important; font-size:0.92rem !important; text-decoration:none !important; display:inline-flex !important; align-items:center !important; justify-content:center !important; gap:8px !important; box-shadow:0 6px 18px rgba(37,211,102,0.4) !important; border:none !important;">
-            <span style="font-size: 1.1rem; line-height: 1;">💬</span> <span style="color:#ffffff !important; font-weight:800 !important;">${isCod ? 'Track Order on WhatsApp' : 'Send Payment Screenshot on WhatsApp'}</span>
+            <span style="font-size: 1.1rem; line-height: 1;">💬</span> <span style="color:#ffffff !important; font-weight:800 !important;">${isCod ? 'Track Order on WhatsApp' : 'Send Order & Pay on WhatsApp'}</span>
           </a>
           <button type="button" class="btn-order-done" id="success-done-btn" style="background:#ffffff !important; border:1.5px solid #8d191d !important; color:#8d191d !important; padding:12px 22px !important; border-radius:10px !important; font-weight:800 !important; font-size:0.92rem !important; cursor:pointer !important; display:inline-flex !important; align-items:center !important; justify-content:center !important;">
             Continue Shopping
@@ -558,6 +657,22 @@ export function initCheckoutModal(showToast) {
         </div>
       </div>
     `;
+
+    const copySuccessBtn = modalContent.querySelector("#btn-copy-success-upi");
+    if (copySuccessBtn) {
+      copySuccessBtn.onclick = async () => {
+        try {
+          await navigator.clipboard.writeText(SBI_MERCHANT_PAYMENT.upiId);
+          copySuccessBtn.textContent = "✓ Copied";
+          if (typeof showToast === "function") {
+            showToast(`Copied UPI ID: ${SBI_MERCHANT_PAYMENT.upiId}`);
+          }
+          setTimeout(() => {
+            copySuccessBtn.textContent = "Copy UPI ID";
+          }, 2200);
+        } catch (err) {}
+      };
+    }
 
     const doneBtn = modalContent.querySelector("#success-done-btn");
     if (doneBtn) {
