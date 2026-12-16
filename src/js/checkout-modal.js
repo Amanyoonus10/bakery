@@ -55,7 +55,8 @@ export function initCheckoutModal(showToast) {
 
   function renderCheckoutSteps() {
     const summary = cart.getSummary();
-    const upiDeepLink = buildUpiDeepLink(summary.grandTotal);
+    const pendingUpiOrderId = "KB-UPI-" + Math.floor(100000 + Math.random() * 900000);
+    const upiDeepLink = buildUpiDeepLink(summary.grandTotal, `Order ${pendingUpiOrderId}`);
 
     modalContent.innerHTML = `
       <div class="checkout-layout">
@@ -134,7 +135,7 @@ export function initCheckoutModal(showToast) {
                   <span class="pay-tag" style="background:#e8f5ed; color:#166534; font-weight:800;">Recommended</span>
                 </label>
 
-                <!-- Inline Yono SBI Merchant QR & UTR Panel -->
+                <!-- Inline Yono SBI Merchant QR Panel -->
                 <div class="sbi-upi-panel active" id="sbi-upi-payment-panel">
                   <div class="sbi-merchant-header">
                     <div class="sbi-merchant-badges">
@@ -145,7 +146,10 @@ export function initCheckoutModal(showToast) {
                   </div>
 
                   <div class="sbi-amount-banner">
-                    <span>Amount to Pay via UPI:</span>
+                    <div>
+                      <span>Amount to Pay via UPI:</span>
+                      <div class="sbi-order-ref-sub">Order Ref: <code>${pendingUpiOrderId}</code></div>
+                    </div>
                     <strong>₹${summary.grandTotal.toLocaleString('en-IN')}</strong>
                   </div>
 
@@ -183,23 +187,10 @@ export function initCheckoutModal(showToast) {
                     </div>
                   </div>
 
-                  <div class="sbi-utr-box">
-                    <label for="cust-utr" class="sbi-utr-label">
-                      <span>2. Enter 12-Digit UPI Ref / UTR Number after paying *</span>
-                      <span class="utr-digit-status" id="utr-digit-status">0/12 digits</span>
-                    </label>
-                    <input
-                      type="text"
-                      id="cust-utr"
-                      class="input-field utr-input"
-                      inputmode="numeric"
-                      autocomplete="off"
-                      maxlength="24"
-                      required
-                      placeholder="e.g. 435189204512 (12-digit UTR / UPI Ref No.)"
-                    >
-                    <div class="sbi-utr-hint" id="utr-helper-msg">
-                      Find the 12-digit UTR / UPI Reference ID in your GPay, PhonePe, Paytm, or BHIM payment receipt.
+                  <div class="sbi-step-note">
+                    <span class="sbi-step-icon">📸</span>
+                    <div>
+                      <strong>Simple 2-Step Confirmation:</strong> Pay ₹${summary.grandTotal.toLocaleString('en-IN')} above, tap <strong>"I've Paid • Place Order"</strong> below, and share your payment screenshot on WhatsApp on the next screen.
                     </div>
                   </div>
                 </div>
@@ -241,7 +232,7 @@ export function initCheckoutModal(showToast) {
 
             <button type="submit" id="place-order-btn" class="btn-pay-submit" style="display:flex !important; align-items:center !important; justify-content:center !important; width:100% !important; background:#8d191d !important; background:linear-gradient(135deg, #8d191d 0%, #631013 100%) !important; color:#ffffff !important; border:1px solid rgba(255,255,255,0.25) !important; padding:15px 22px !important; border-radius:10px !important; font-size:1rem !important; font-weight:800 !important; cursor:pointer !important; margin-top:14px !important; box-shadow:0 8px 22px rgba(141,25,29,0.45) !important;">
               <span class="btn-spinner" style="display:none;"></span>
-              <span class="btn-text" style="color:#ffffff !important; font-weight:800 !important; display:inline-block !important;">⚡ Confirm UPI Paid Order • ₹${summary.grandTotal.toLocaleString('en-IN')}</span>
+              <span class="btn-text" style="color:#ffffff !important; font-weight:800 !important; display:inline-block !important;">⚡ I've Paid ₹${summary.grandTotal.toLocaleString('en-IN')} • Place Order</span>
             </button>
           </form>
         </div>
@@ -298,10 +289,10 @@ export function initCheckoutModal(showToast) {
       </div>
     `;
 
-    bindCheckoutEvents();
+    bindCheckoutEvents(pendingUpiOrderId);
   }
 
-  function bindCheckoutEvents() {
+  function bindCheckoutEvents(pendingUpiOrderId) {
     const form = modalContent.querySelector("#checkout-form");
     if (!form) return;
 
@@ -309,9 +300,6 @@ export function initCheckoutModal(showToast) {
     const btnText = placeBtn?.querySelector(".btn-text");
     const btnSpinner = placeBtn?.querySelector(".btn-spinner");
     const upiPanel = modalContent.querySelector("#sbi-upi-payment-panel");
-    const utrInput = modalContent.querySelector("#cust-utr");
-    const utrStatus = modalContent.querySelector("#utr-digit-status");
-    const utrHelper = modalContent.querySelector("#utr-helper-msg");
     const copyUpiBtn = modalContent.querySelector("#btn-copy-upi");
     const summary = cart.getSummary();
 
@@ -324,7 +312,7 @@ export function initCheckoutModal(showToast) {
       const method = getSelectedMethod();
       if (!btnText) return;
       if (method === "upi") {
-        btnText.textContent = `⚡ Confirm UPI Paid Order • ₹${summary.grandTotal.toLocaleString('en-IN')}`;
+        btnText.textContent = `⚡ I've Paid ₹${summary.grandTotal.toLocaleString('en-IN')} • Place Order`;
       } else {
         btnText.textContent = `📦 Confirm Cash on Delivery Order • ₹${summary.grandTotal.toLocaleString('en-IN')}`;
       }
@@ -336,55 +324,6 @@ export function initCheckoutModal(showToast) {
         upiPanel.classList.toggle("active", isUpi);
         upiPanel.style.display = isUpi ? "block" : "none";
       }
-      if (utrInput) {
-        utrInput.required = isUpi;
-        if (!isUpi) {
-          utrInput.classList.remove("input-error");
-        }
-      }
-    }
-
-    function updateUtrFeedback() {
-      if (!utrInput || !utrStatus || !utrHelper) return;
-      const raw = utrInput.value.replace(/\s+/g, "");
-      const hasNonDigit = /[^\d]/.test(raw);
-      const digitsOnly = raw.replace(/\D/g, "");
-
-      utrInput.classList.remove("input-error");
-
-      if (!raw) {
-        utrStatus.textContent = "0/12 digits";
-        utrStatus.className = "utr-digit-status";
-        utrHelper.textContent = "Find the 12-digit UTR / UPI Reference ID in your GPay, PhonePe, Paytm, or BHIM payment receipt.";
-        utrHelper.className = "sbi-utr-hint";
-        return;
-      }
-
-      if (hasNonDigit) {
-        utrStatus.textContent = `${digitsOnly.length}/12 digits`;
-        utrStatus.className = "utr-digit-status invalid";
-        utrHelper.textContent = "Enter the 12-digit numeric UTR / UPI Ref No. only (not the T... transaction ID).";
-        utrHelper.className = "sbi-utr-hint error";
-        return;
-      }
-
-      if (/^\d{12}$/.test(raw)) {
-        utrStatus.textContent = "✓ 12/12 digits";
-        utrStatus.className = "utr-digit-status valid";
-        utrHelper.textContent = "Valid 12-digit UTR format ready for order confirmation.";
-        utrHelper.className = "sbi-utr-hint success";
-      } else {
-        utrStatus.textContent = `${raw.length}/12 digits`;
-        utrStatus.className = "utr-digit-status";
-        utrHelper.textContent = raw.length > 12
-          ? "UTR must be exactly 12 digits."
-          : `Enter ${12 - raw.length} more digit${12 - raw.length === 1 ? '' : 's'} from your UPI payment receipt.`;
-        utrHelper.className = raw.length > 12 ? "sbi-utr-hint error" : "sbi-utr-hint";
-      }
-    }
-
-    if (utrInput) {
-      utrInput.addEventListener("input", updateUtrFeedback);
     }
 
     if (copyUpiBtn) {
@@ -434,44 +373,23 @@ export function initCheckoutModal(showToast) {
       const pincode = form.querySelector("#cust-pincode")?.value.trim() || "673001";
       const paymentMethod = getSelectedMethod();
 
-      // Case 1: SBI UPI / BharatQR (Requires 12-digit UTR)
-      if (paymentMethod === "upi") {
-        const cleanUtr = (utrInput?.value || "").replace(/\s+/g, "");
-        if (!/^\d{12}$/.test(cleanUtr)) {
-          if (utrInput) {
-            utrInput.classList.add("input-error");
-            utrInput.scrollIntoView({ behavior: "smooth", block: "center" });
-            utrInput.focus();
-          }
-          if (utrStatus) {
-            utrStatus.textContent = "12 digits required";
-            utrStatus.className = "utr-digit-status invalid";
-          }
-          if (utrHelper) {
-            utrHelper.textContent = "Please enter a valid 12-digit numeric UPI Ref / UTR number after paying via SBI QR.";
-            utrHelper.className = "sbi-utr-hint error";
-          }
-          if (typeof showToast === "function") {
-            showToast("Please enter your 12-digit UPI Ref / UTR number from your payment receipt.");
-          }
-          return;
-        }
+      if (placeBtn) placeBtn.disabled = true;
+      if (btnSpinner) btnSpinner.style.display = "inline-block";
 
-        if (placeBtn) placeBtn.disabled = true;
-        if (btnSpinner) btnSpinner.style.display = "inline-block";
-        if (btnText) btnText.textContent = "Confirming UPI Payment Order...";
+      // Case 1: SBI UPI / BharatQR (No UTR box — verify via Yono SBI & WhatsApp screenshot)
+      if (paymentMethod === "upi") {
+        if (btnText) btnText.textContent = "Confirming UPI Order...";
 
         setTimeout(() => {
-          const orderId = "KB-UPI-" + Math.floor(100000 + Math.random() * 900000);
           const orderItems = [...summary.items];
           const grandTotal = summary.grandTotal;
           cart.clear();
           try {
             confetti({ particleCount: 140, spread: 90, origin: { y: 0.6 } });
           } catch (err) {}
-          renderOrderSuccess(orderId, customerName, phone, city, grandTotal, orderItems, {
+          renderOrderSuccess(pendingUpiOrderId, customerName, phone, city, grandTotal, orderItems, {
             method: "SBI UPI / BharatQR",
-            paymentId: cleanUtr,
+            paymentId: null,
             email,
             address,
             pincode,
@@ -485,8 +403,6 @@ export function initCheckoutModal(showToast) {
       }
 
       // Case 2: Cash on Delivery (COD)
-      if (placeBtn) placeBtn.disabled = true;
-      if (btnSpinner) btnSpinner.style.display = "inline-block";
       if (btnText) btnText.textContent = "Placing Cash on Delivery Order...";
 
       setTimeout(() => {
@@ -540,32 +456,40 @@ export function initCheckoutModal(showToast) {
       }).catch(e => console.warn("Orders API sync warning:", e));
     } catch (e) {}
 
+    const waMessage = isCod
+      ? `Hello Keerthi Bakery,\n\nI just placed order *${orderId}* on www.keerthibakery.com!\n\n*Name:* ${customerName}\n*Phone:* ${phone}\n*Address:* ${paymentInfo.address ? paymentInfo.address + ', ' : ''}${city} - ${paymentInfo.pincode || ''}\n*Payment:* Cash on Delivery (COD)\n*Dispatch:* India Post Speed Post\n*Total:* ₹${total}\n\n*Items:*\n` + items.map(i => `• ${i.name} (${i.weight || 'Std'}) x ${i.quantity}`).join('\n')
+      : `Hello Keerthi Bakery,\n\nI just paid *₹${total}* via *SBI UPI / BharatQR* and placed order *${orderId}* on www.keerthibakery.com!\n(Attaching payment screenshot below 📸)\n\n*Name:* ${customerName}\n*Phone:* ${phone}\n*Address:* ${paymentInfo.address ? paymentInfo.address + ', ' : ''}${city} - ${paymentInfo.pincode || ''}\n*Dispatch:* India Post Speed Post\n*Total Paid:* ₹${total}\n\n*Items:*\n` + items.map(i => `• ${i.name} (${i.weight || 'Std'}) x ${i.quantity}`).join('\n');
+
     modalContent.innerHTML = `
       <div class="order-success-card">
         <div class="success-icon-wrap">
           <span class="success-checkmark">✓</span>
         </div>
-        <div class="success-tag">Order Confirmed • Keerthi Bakery Kadavathur</div>
+        <div class="success-tag">Order Received • Keerthi Bakery Kadavathur</div>
         <h2>Thank You, ${customerName}!</h2>
-        <p class="success-subtitle">Your fresh snacks order has been placed successfully and assigned for immediate packing at our Kadavathur facility for dispatch via <strong>India Post Speed Post</strong> to <strong>${city}</strong>.</p>
+        <p class="success-subtitle">
+          ${isCod
+            ? `Your fresh snacks order has been placed successfully and assigned for immediate packing at our Kadavathur facility for dispatch via <strong>India Post Speed Post</strong> to <strong>${city}</strong>.`
+            : `Your order is received! Please tap the green button below to <strong>send your UPI payment screenshot on WhatsApp</strong> so we can verify your ₹${total.toLocaleString('en-IN')} payment in Yono SBI and dispatch right away via <strong>India Post Speed Post</strong> to <strong>${city}</strong>.`}
+        </p>
 
         <div class="order-id-pill" style="display: flex; flex-direction: column; gap: 4px; align-items: center;">
           <div>
             <span>Order Reference:</span>
             <strong>${orderId}</strong>
           </div>
-          ${paymentInfo.paymentId ? `
-            <div style="font-size: 12px; color: #166534; font-weight: 700;">
-              ✓ SBI UPI / BharatQR UTR: <code>${paymentInfo.paymentId}</code>
+          ${!isCod ? `
+            <div style="font-size: 12px; color: #b45309; font-weight: 700;">
+              ⏳ SBI UPI / BharatQR • Send payment screenshot on WhatsApp to confirm
             </div>
             <div style="font-size: 11px; color: #5a4d41;">
-              Merchant: ${SBI_MERCHANT_PAYMENT.outletLabel} (${SBI_MERCHANT_PAYMENT.upiId})
+              Paid to ${SBI_MERCHANT_PAYMENT.outletLabel} (${SBI_MERCHANT_PAYMENT.upiId})
             </div>
-          ` : isCod ? `
+          ` : `
             <div style="font-size: 11px; color: #b45309; font-weight: 600;">
               💵 Cash on Delivery: Pay ₹${total.toLocaleString('en-IN')} upon delivery
             </div>
-          ` : ''}
+          `}
         </div>
 
         <div class="order-timeline">
@@ -620,9 +544,9 @@ export function initCheckoutModal(showToast) {
         </div>
 
         <div class="success-actions">
-          <a href="https://wa.me/919447123450?text=${encodeURIComponent(`Hello Keerthi Bakery,\n\nI just placed order *${orderId}* on www.keerthibakery.com!\n\n*Name:* ${customerName}\n*Phone:* ${phone}\n*Address:* ${paymentInfo.address ? paymentInfo.address + ', ' : ''}${city} - ${paymentInfo.pincode || ''}\n*Payment:* ${paymentInfo.method || 'Order'}${paymentInfo.paymentId ? ` (UTR: ${paymentInfo.paymentId})` : ''}\n*Dispatch:* India Post Speed Post\n*Total:* ₹${total}\n\n*Items:*\n` + items.map(i => `• ${i.name} (${i.weight || 'Std'}) x ${i.quantity}`).join('\n'))}" 
+          <a href="https://wa.me/919447123450?text=${encodeURIComponent(waMessage)}" 
              target="_blank" class="btn-whatsapp-order" style="background:#25d366 !important; color:#ffffff !important; padding:12px 22px !important; border-radius:10px !important; font-weight:800 !important; font-size:0.92rem !important; text-decoration:none !important; display:inline-flex !important; align-items:center !important; justify-content:center !important; gap:8px !important; box-shadow:0 6px 18px rgba(37,211,102,0.4) !important; border:none !important;">
-            <span style="font-size: 1.1rem; line-height: 1;">💬</span> <span style="color:#ffffff !important; font-weight:800 !important;">Track Order on WhatsApp</span>
+            <span style="font-size: 1.1rem; line-height: 1;">💬</span> <span style="color:#ffffff !important; font-weight:800 !important;">${isCod ? 'Track Order on WhatsApp' : 'Send Payment Screenshot on WhatsApp'}</span>
           </a>
           <button type="button" class="btn-order-done" id="success-done-btn" style="background:#ffffff !important; border:1.5px solid #8d191d !important; color:#8d191d !important; padding:12px 22px !important; border-radius:10px !important; font-weight:800 !important; font-size:0.92rem !important; cursor:pointer !important; display:inline-flex !important; align-items:center !important; justify-content:center !important;">
             Continue Shopping

@@ -223,8 +223,10 @@ function renderOrders() {
     const trackingMsg = order.trackingId 
       ? `\n📮 *Speed Post Tracking ID:* ${order.trackingId}\n🔍 *Track Consignment:* https://www.indiapost.gov.in/_layouts/15/dpt.cept.tracking/trackconsignment.aspx` 
       : "";
+    const isUpi = String(order.paymentMethod).toUpperCase().includes("UPI");
+    const isPendingUpi = isUpi && !order.paymentId;
     const waText = encodeURIComponent(
-      `Hello ${order.customerName},\nThis is Keerthi Bakery regarding your order *${order.id}*.\nStatus: ${order.status}${order.status === "Dispatched" ? " (Dispatched via India Post Speed Post)" : ""}${trackingMsg}\nTotal: ₹${order.total} (${isCod ? 'Payable upon delivery' : `Paid via UPI${order.paymentId ? ' • UTR: ' + order.paymentId : ''}`})\nFresh snacks from our Kadavathur facility will reach you soon!`
+      `Hello ${order.customerName},\nThis is Keerthi Bakery regarding your order *${order.id}*.\nStatus: ${order.status}${order.status === "Dispatched" ? " (Dispatched via India Post Speed Post)" : ""}${trackingMsg}\nTotal: ₹${order.total} (${isCod ? 'Payable upon delivery' : (order.paymentId ? `Paid via UPI • UTR: ${order.paymentId}` : 'SBI UPI / BharatQR')})\nFresh snacks from our Kadavathur facility will reach you soon!`
     );
 
     return `
@@ -235,8 +237,8 @@ function renderOrders() {
             <span class="order-timestamp">🕒 ${createdDate}</span>
           </div>
           <div class="order-badges-right">
-            <span class="payment-method-badge ${isCod ? 'cod' : 'online'}">
-              ${isCod ? '💵 COD' : (String(order.paymentMethod).toUpperCase().includes('UPI') ? '⚡ SBI UPI (Verify UTR)' : '⚡ Online Paid')}
+            <span class="payment-method-badge ${isCod ? 'cod' : (isPendingUpi ? 'upi-pending' : 'online')}">
+              ${isCod ? '💵 COD' : (isUpi ? (order.paymentId ? '⚡ SBI UPI (Verify UTR)' : '⏳ UPI (Check Yono SBI)') : '⚡ Online Paid')}
             </span>
             <span class="order-status-badge ${statusClass}">${order.status || 'Received'}</span>
           </div>
