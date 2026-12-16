@@ -532,6 +532,13 @@ export function initCheckoutModal(showToast) {
       });
     }
 
+    let selectedMethod = "upi";
+
+    function getSelectedMethod() {
+      const selectedRadio = form.querySelector("input[name='payment_method']:checked");
+      return selectedRadio ? selectedRadio.value : selectedMethod;
+    }
+
     function getCleanUtr() {
       return (utrInput?.value || "").replace(/\s+/g, "");
     }
@@ -811,6 +818,7 @@ export function initCheckoutModal(showToast) {
         opt.classList.add("selected");
         if (radio) {
           radio.checked = true;
+          selectedMethod = radio.value;
           syncPaymentPanelVisibility(true);
           updatePayButtonState(true);
         }
