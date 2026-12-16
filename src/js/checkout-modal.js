@@ -179,11 +179,21 @@ export function initCheckoutModal(showToast) {
             </div>
 
             <!-- 3. Payment Method -->
-            <div class="checkout-section">
-              <h3 class="section-title"><span class="step-num">3</span> Select Payment Method</h3>
-              <div class="payment-options-grid">
+            <div class="checkout-section payment-section-locked" id="checkout-payment-section">
+              <h3 class="section-title">
+                <span class="step-num">3</span>
+                <span>Select Payment Method</span>
+                <span class="payment-lock-pill" id="payment-lock-pill">🔒 Locked</span>
+              </h3>
+
+              <div class="payment-lock-banner" id="payment-lock-banner">
+                <span>🔒 Complete <strong>Contact Information</strong> &amp; <strong>Delivery Address</strong> above to unlock payment.</span>
+                <div class="payment-missing-list" id="payment-missing-list"></div>
+              </div>
+
+              <div class="payment-options-grid" id="payment-options-wrapper" aria-disabled="true">
                 <label class="payment-option selected">
-                  <input type="radio" name="payment_method" value="upi" checked>
+                  <input type="radio" name="payment_method" value="upi" checked disabled>
                   <div class="payment-meta">
                     <div class="payment-name">💬 WhatsApp UPI Pay (GPay • PhonePe • BHIM • Paytm)</div>
                     <div class="payment-desc">Send order details on WhatsApp &amp; pay exact ₹${summary.grandTotal.toLocaleString('en-IN')} via UPI</div>
@@ -213,7 +223,7 @@ export function initCheckoutModal(showToast) {
                     <span class="sbi-vpa-label">${SBI_MERCHANT_PAYMENT.outletLabel} • Official UPI ID</span>
                     <div class="sbi-vpa-row">
                       <code class="sbi-vpa-code" id="sbi-upi-id-text">${SBI_MERCHANT_PAYMENT.upiId}</code>
-                      <button type="button" class="btn-copy-vpa" id="btn-copy-upi">Copy</button>
+                      <button type="button" class="btn-copy-vpa" id="btn-copy-upi" disabled>Copy</button>
                     </div>
                   </div>
 
@@ -226,7 +236,7 @@ export function initCheckoutModal(showToast) {
                 </div>
 
                 <label class="payment-option">
-                  <input type="radio" name="payment_method" value="cod">
+                  <input type="radio" name="payment_method" value="cod" disabled>
                   <div class="payment-meta">
                     <div class="payment-name">💵 Cash on Delivery (COD)</div>
                     <div class="payment-desc">Pay upon receiving fresh snacks at your doorstep</div>
@@ -260,9 +270,9 @@ export function initCheckoutModal(showToast) {
               </div>
             </div>
 
-            <button type="submit" id="place-order-btn" class="btn-pay-submit" style="display:flex !important; align-items:center !important; justify-content:center !important; width:100% !important; background:#25d366 !important; background:linear-gradient(135deg, #16a34a 0%, #15803d 100%) !important; color:#ffffff !important; border:1px solid rgba(255,255,255,0.25) !important; padding:15px 22px !important; border-radius:10px !important; font-size:1rem !important; font-weight:800 !important; cursor:pointer !important; margin-top:14px !important; box-shadow:0 8px 22px rgba(22,163,74,0.38) !important;">
+            <button type="submit" id="place-order-btn" class="btn-pay-submit is-locked" disabled style="display:flex !important; align-items:center !important; justify-content:center !important; width:100% !important; background:#94a3b8 !important; color:#ffffff !important; border:1px solid rgba(255,255,255,0.25) !important; padding:15px 22px !important; border-radius:10px !important; font-size:1rem !important; font-weight:800 !important; cursor:not-allowed !important; margin-top:14px !important; box-shadow:none !important;">
               <span class="btn-spinner" style="display:none;"></span>
-              <span class="btn-text" style="color:#ffffff !important; font-weight:800 !important; display:inline-block !important;">💬 Place Order &amp; Pay ₹${summary.grandTotal.toLocaleString('en-IN')} on WhatsApp</span>
+              <span class="btn-text" style="color:#ffffff !important; font-weight:800 !important; display:inline-block !important;">🔒 Fill Contact &amp; Address to Unlock Payment</span>
             </button>
           </form>
         </div>
@@ -326,6 +336,20 @@ export function initCheckoutModal(showToast) {
     const form = modalContent.querySelector("#checkout-form");
     if (!form) return;
 
+    const nameInput = form.querySelector("#cust-name");
+    const phoneInput = form.querySelector("#cust-phone");
+    const emailInput = form.querySelector("#cust-email");
+    const addressInput = form.querySelector("#cust-address");
+    const citySelect = form.querySelector("#cust-city");
+    const pincodeInput = form.querySelector("#cust-pincode");
+
+    const paymentSection = modalContent.querySelector("#checkout-payment-section");
+    const paymentWrapper = modalContent.querySelector("#payment-options-wrapper");
+    const lockPill = modalContent.querySelector("#payment-lock-pill");
+    const lockBanner = modalContent.querySelector("#payment-lock-banner");
+    const missingListEl = modalContent.querySelector("#payment-missing-list");
+    const paymentRadios = form.querySelectorAll("input[name='payment_method']");
+
     const placeBtn = modalContent.querySelector("#place-order-btn");
     const btnText = placeBtn?.querySelector(".btn-text");
     const btnSpinner = placeBtn?.querySelector(".btn-spinner");
@@ -333,14 +357,94 @@ export function initCheckoutModal(showToast) {
     const copyUpiBtn = modalContent.querySelector("#btn-copy-upi");
     const summary = cart.getSummary();
 
+    function getValidationState() {
+      const nameVal = (nameInput?.value || "").trim();
+      const phoneDigits = (phoneInput?.value || "").replace(/\D/g, "");
+      const emailVal = (emailInput?.value || "").trim();
+      const addressVal = (addressInput?.value || "").trim();
+      const cityVal = (citySelect?.value || "").trim();
+      const pincodeVal = (pincodeInput?.value || "").trim();
+
+      const missing = [];
+      let firstInvalidInput = null;
+
+      const checks = [
+        {
+          ok: nameVal.length >= 2,
+          label: "Full Name",
+          el: nameInput
+        },
+        {
+          ok: phoneDigits.length >= 10 && phoneDigits.length <= 12,
+          label: "10-digit Mobile Number",
+          el: phoneInput
+        },
+        {
+          ok: !emailVal || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailVal),
+          label: "Valid Email Address",
+          el: emailInput
+        },
+        {
+          ok: addressVal.length >= 5,
+          label: "Delivery Address",
+          el: addressInput
+        },
+        {
+          ok: cityVal.length > 0,
+          label: "City / Region",
+          el: citySelect
+        },
+        {
+          ok: /^\d{6}$/.test(pincodeVal),
+          label: "6-digit Pincode",
+          el: pincodeInput
+        }
+      ];
+
+      checks.forEach((chk) => {
+        if (!chk.ok) {
+          missing.push(chk.label);
+          if (!firstInvalidInput) firstInvalidInput = chk.el;
+        }
+      });
+
+      return {
+        isValid: missing.length === 0,
+        missing,
+        checks,
+        firstInvalidInput
+      };
+    }
+
+    function highlightMissingFields(checks) {
+      checks.forEach((chk) => {
+        if (!chk.el) return;
+        chk.el.classList.toggle("field-invalid", !chk.ok);
+      });
+    }
+
     function getSelectedMethod() {
       const selectedRadio = form.querySelector("input[name='payment_method']:checked");
       return selectedRadio ? selectedRadio.value : "upi";
     }
 
-    function updatePayButtonState() {
+    function updatePayButtonState(isUnlocked) {
       const method = getSelectedMethod();
       if (!btnText || !placeBtn) return;
+
+      if (!isUnlocked) {
+        placeBtn.disabled = true;
+        placeBtn.classList.add("is-locked");
+        btnText.textContent = "🔒 Fill Contact & Address to Unlock Payment";
+        placeBtn.style.setProperty("background", "#94a3b8", "important");
+        placeBtn.style.setProperty("box-shadow", "none", "important");
+        placeBtn.style.setProperty("cursor", "not-allowed", "important");
+        return;
+      }
+
+      placeBtn.disabled = false;
+      placeBtn.classList.remove("is-locked");
+      placeBtn.style.setProperty("cursor", "pointer", "important");
       if (method === "upi") {
         btnText.textContent = `💬 Place Order & Pay ₹${summary.grandTotal.toLocaleString('en-IN')} on WhatsApp`;
         placeBtn.style.setProperty("background", "linear-gradient(135deg, #16a34a 0%, #15803d 100%)", "important");
@@ -360,8 +464,74 @@ export function initCheckoutModal(showToast) {
       }
     }
 
+    function syncPaymentLockState(showErrors = false) {
+      const state = getValidationState();
+      const unlocked = state.isValid;
+
+      if (showErrors) {
+        highlightMissingFields(state.checks);
+      } else {
+        // Clear invalid highlight on any input that becomes valid while typing
+        state.checks.forEach((chk) => {
+          if (chk.ok && chk.el) chk.el.classList.remove("field-invalid");
+        });
+      }
+
+      if (paymentSection) {
+        paymentSection.classList.toggle("payment-section-locked", !unlocked);
+        paymentSection.classList.toggle("payment-section-unlocked", unlocked);
+      }
+      if (paymentWrapper) {
+        paymentWrapper.setAttribute("aria-disabled", unlocked ? "false" : "true");
+      }
+      paymentRadios.forEach((r) => {
+        r.disabled = !unlocked;
+      });
+      if (copyUpiBtn) {
+        copyUpiBtn.disabled = !unlocked;
+      }
+      if (lockPill) {
+        lockPill.textContent = unlocked ? "✓ Ready" : "🔒 Locked";
+        lockPill.classList.toggle("unlocked", unlocked);
+      }
+      if (lockBanner) {
+        lockBanner.style.display = unlocked ? "none" : "block";
+      }
+      if (missingListEl && !unlocked) {
+        missingListEl.textContent = `Required: ${state.missing.join(" • ")}`;
+      }
+
+      updatePayButtonState(unlocked);
+      return state;
+    }
+
+    [nameInput, phoneInput, emailInput, addressInput, citySelect, pincodeInput].forEach((el) => {
+      if (!el) return;
+      el.addEventListener("input", () => syncPaymentLockState(false));
+      el.addEventListener("change", () => syncPaymentLockState(false));
+    });
+
+    if (paymentSection) {
+      paymentSection.addEventListener("click", (e) => {
+        const state = getValidationState();
+        if (!state.isValid) {
+          e.preventDefault();
+          e.stopPropagation();
+          syncPaymentLockState(true);
+          if (state.firstInvalidInput) {
+            state.firstInvalidInput.scrollIntoView({ behavior: "smooth", block: "center" });
+            state.firstInvalidInput.focus();
+          }
+          if (typeof showToast === "function") {
+            showToast(`Please complete ${state.missing[0]} before selecting payment.`);
+          }
+        }
+      });
+    }
+
     if (copyUpiBtn) {
       copyUpiBtn.addEventListener("click", async () => {
+        if (!getValidationState().isValid) return;
         try {
           await navigator.clipboard.writeText(SBI_MERCHANT_PAYMENT.upiId);
           copyUpiBtn.textContent = "✓ Copied";
@@ -382,29 +552,43 @@ export function initCheckoutModal(showToast) {
     // Payment method radio selection styling
     modalContent.querySelectorAll(".payment-option").forEach(opt => {
       opt.addEventListener("click", () => {
+        const state = getValidationState();
+        if (!state.isValid) return;
         modalContent.querySelectorAll(".payment-option").forEach(o => o.classList.remove("selected"));
         opt.classList.add("selected");
         const radio = opt.querySelector("input[type='radio']");
         if (radio) {
           radio.checked = true;
           syncPaymentPanelVisibility();
-          updatePayButtonState();
+          updatePayButtonState(true);
         }
       });
     });
 
     syncPaymentPanelVisibility();
-    updatePayButtonState();
+    syncPaymentLockState(false);
 
     form.onsubmit = async (e) => {
       e.preventDefault();
 
-      const customerName = form.querySelector("#cust-name")?.value.trim() || "Valued Customer";
-      const phone = form.querySelector("#cust-phone")?.value.trim() || "";
-      const email = form.querySelector("#cust-email")?.value.trim() || "";
-      const address = form.querySelector("#cust-address")?.value.trim() || "";
-      const city = form.querySelector("#cust-city")?.value || "Calicut";
-      const pincode = form.querySelector("#cust-pincode")?.value.trim() || "673001";
+      const state = syncPaymentLockState(true);
+      if (!state.isValid) {
+        if (state.firstInvalidInput) {
+          state.firstInvalidInput.scrollIntoView({ behavior: "smooth", block: "center" });
+          state.firstInvalidInput.focus();
+        }
+        if (typeof showToast === "function") {
+          showToast(`Please fill: ${state.missing.join(", ")}`);
+        }
+        return;
+      }
+
+      const customerName = nameInput?.value.trim() || "Valued Customer";
+      const phone = phoneInput?.value.trim() || "";
+      const email = emailInput?.value.trim() || "";
+      const address = addressInput?.value.trim() || "";
+      const city = citySelect?.value || "Calicut";
+      const pincode = pincodeInput?.value.trim() || "673001";
       const paymentMethod = getSelectedMethod();
 
       if (placeBtn) placeBtn.disabled = true;

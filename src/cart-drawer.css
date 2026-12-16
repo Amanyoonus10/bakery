@@ -976,6 +976,64 @@ body.modal-open {
   font-weight: 700;
 }
 
+.input-field.field-invalid {
+  border-color: #dc2626;
+  background: #fef2f2;
+  box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.14);
+}
+
+.payment-lock-pill {
+  margin-left: auto;
+  font-size: 0.7rem;
+  font-weight: 800;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: #fef3c7;
+  color: #92400e;
+  border: 1px solid #fde68a;
+}
+
+.payment-lock-pill.unlocked {
+  background: #dcfce7;
+  color: #166534;
+  border-color: #bbf7d0;
+}
+
+.payment-lock-banner {
+  background: #fffbeb;
+  border: 1.5px dashed #f59e0b;
+  border-radius: 10px;
+  padding: 10px 12px;
+  margin-bottom: 10px;
+  font-size: 0.78rem;
+  color: #92400e;
+  line-height: 1.45;
+  cursor: pointer;
+}
+
+.payment-missing-list {
+  margin-top: 4px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: #b45309;
+}
+
+.payment-section-locked .payment-options-grid {
+  opacity: 0.48;
+  filter: grayscale(0.35);
+  pointer-events: none;
+  user-select: none;
+}
+
+.payment-section-locked {
+  cursor: pointer;
+}
+
+.payment-section-unlocked .payment-options-grid {
+  opacity: 1;
+  transition: opacity 0.2s ease;
+}
+
 .payment-options-grid {
   display: flex;
   flex-direction: column;
