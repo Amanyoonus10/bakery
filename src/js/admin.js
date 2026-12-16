@@ -224,7 +224,7 @@ function renderOrders() {
       ? `\n📮 *Speed Post Tracking ID:* ${order.trackingId}\n🔍 *Track Consignment:* https://www.indiapost.gov.in/_layouts/15/dpt.cept.tracking/trackconsignment.aspx` 
       : "";
     const waText = encodeURIComponent(
-      `Hello ${order.customerName},\nThis is Keerthi Bakery regarding your order *${order.id}*.\nStatus: ${order.status}${order.status === "Dispatched" ? " (Dispatched via India Post Speed Post)" : ""}${trackingMsg}\nTotal: ₹${order.total} (${isCod ? 'Payable upon delivery' : 'Paid'})\nFresh snacks from our Kadavathur facility will reach you soon!`
+      `Hello ${order.customerName},\nThis is Keerthi Bakery regarding your order *${order.id}*.\nStatus: ${order.status}${order.status === "Dispatched" ? " (Dispatched via India Post Speed Post)" : ""}${trackingMsg}\nTotal: ₹${order.total} (${isCod ? 'Payable upon delivery' : `Paid via UPI${order.paymentId ? ' • UTR: ' + order.paymentId : ''}`})\nFresh snacks from our Kadavathur facility will reach you soon!`
     );
 
     return `
@@ -236,7 +236,7 @@ function renderOrders() {
           </div>
           <div class="order-badges-right">
             <span class="payment-method-badge ${isCod ? 'cod' : 'online'}">
-              ${isCod ? '💵 COD' : '⚡ Online Paid'}
+              ${isCod ? '💵 COD' : (String(order.paymentMethod).toUpperCase().includes('UPI') ? '⚡ SBI UPI (Verify UTR)' : '⚡ Online Paid')}
             </span>
             <span class="order-status-badge ${statusClass}">${order.status || 'Received'}</span>
           </div>
@@ -259,7 +259,7 @@ function renderOrders() {
               <strong>Phone:</strong> ${order.phone}<br>
               <strong>Address:</strong> ${order.address ? order.address + ', ' : ''}${order.city}${order.pincode ? ' - ' + order.pincode : ''}
               ${order.email ? `<br><strong>Email:</strong> ${order.email}` : ''}
-              ${order.paymentId ? `<br><strong>Txn ID:</strong> <code style="font-size:11px;">${order.paymentId}</code>` : ''}
+              ${order.paymentId ? `<br><strong>UTR / Txn ID:</strong> <code style="font-size:11px; font-weight:700; color:#166534; background:#dcfce7; padding:1px 6px; border-radius:4px;">${order.paymentId}</code>` : ''}
               ${order.trackingId ? `<br><strong>Speed Post ID:</strong> <code style="font-size:11px; font-weight:800; color:#0f172a; background:#e0f2fe; padding:2px 6px; border-radius:4px; border:1px solid #bae6fd;">${order.trackingId}</code>` : ''}
             </div>
           </div>
