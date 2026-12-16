@@ -73,7 +73,7 @@ function buildWhatsAppOrderMessage({
     ...(discount > 0 ? [`• Discount (${couponCode || "Promo"}): -₹${Number(discount).toLocaleString("en-IN")}`] : []),
     `• Delivery Fee: ${deliveryFee === 0 ? "FREE" : `₹${Number(deliveryFee).toLocaleString("en-IN")}`}`,
     `• *Total ${isCod ? "Payable (COD)" : "Paid"}:* ₹${Number(total).toLocaleString("en-IN")}`,
-    `• *Payment:* ${paymentMethod}${paymentId ? ` (UTR / Txn ID: ${paymentId})` : ""}`
+    `• *Payment:* ${paymentMethod}${paymentId ? ` (UTR / Txn ID: ${paymentId} • Verified Exact ₹${Number(total).toLocaleString("en-IN")})` : ""}`
   ];
 
   return lines.join("\n");
@@ -331,6 +331,29 @@ export function initCheckoutModal(showToast) {
                     <div class="sbi-utr-hint" id="utr-helper-msg">
                       Pay via QR or UPI App above, then enter the 12-digit Transaction ID / UTR from GPay, PhonePe, Paytm, or BHIM to continue.
                     </div>
+
+                    <div class="sbi-paid-amount-row">
+                      <label for="cust-paid-amount" class="sbi-paid-label">
+                        <span>3. Cross-Verify Exact Amount Paid (₹) *</span>
+                        <span class="paid-match-pill" id="paid-match-pill">Expected: ₹${summary.grandTotal.toLocaleString('en-IN')}</span>
+                      </label>
+                      <div class="sbi-paid-input-wrap">
+                        <span class="rupee-prefix">₹</span>
+                        <input
+                          type="number"
+                          id="cust-paid-amount"
+                          class="input-field utr-input paid-amount-input"
+                          inputmode="decimal"
+                          step="1"
+                          min="1"
+                          disabled
+                          placeholder="Enter exact amount paid (${summary.grandTotal})"
+                        >
+                      </div>
+                      <div class="sbi-utr-hint" id="paid-amount-hint">
+                        Enter the exact rupee amount shown on your UPI payment receipt (₹${summary.grandTotal.toLocaleString('en-IN')}).
+                      </div>
+                    </div>
                   </div>
                 </div>
 
@@ -461,6 +484,9 @@ export function initCheckoutModal(showToast) {
     const utrInput = modalContent.querySelector("#cust-utr");
     const utrStatus = modalContent.querySelector("#utr-digit-status");
     const utrHelper = modalContent.querySelector("#utr-helper-msg");
+    const paidAmountInput = modalContent.querySelector("#cust-paid-amount");
+    const paidMatchPill = modalContent.querySelector("#paid-match-pill");
+    const paidAmountHint = modalContent.querySelector("#paid-amount-hint");
     const copyUpiBtn = modalContent.querySelector("#btn-copy-upi");
     const openUpiAppBtn = modalContent.querySelector("#btn-open-upi-app");
     const saveQrBtn = modalContent.querySelector(".btn-save-qr");
@@ -547,6 +573,19 @@ export function initCheckoutModal(showToast) {
       return /^\d{12}$/.test(getCleanUtr());
     }
 
+    function getEnteredPaidAmount() {
+      const val = Number(paidAmountInput?.value);
+      return Number.isFinite(val) ? Math.round(val) : NaN;
+    }
+
+    function isPaidAmountMatched() {
+      return getEnteredPaidAmount() === summary.grandTotal;
+    }
+
+    function isUpiVerificationReady() {
+      return isUtrComplete() && isPaidAmountMatched();
+    }
+
     function focusHighlightedUtrBox() {
       if (!utrBox || !utrInput) return;
       utrBox.classList.remove("utr-attention-pulse");
@@ -596,11 +635,16 @@ export function initCheckoutModal(showToast) {
       }
 
       if (method === "upi") {
-        const utrReady = isUtrComplete();
+        const utrReady = isUpiVerificationReady();
         placeBtn.disabled = !utrReady;
         placeBtn.classList.toggle("is-locked", !utrReady);
-        if (!utrReady) {
+        if (!isUtrComplete()) {
           btnText.textContent = "🔒 Enter 12-Digit Transaction ID Above to Confirm";
+          placeBtn.style.setProperty("background", "#94a3b8", "important");
+          placeBtn.style.setProperty("box-shadow", "none", "important");
+          placeBtn.style.setProperty("cursor", "not-allowed", "important");
+        } else if (!isPaidAmountMatched()) {
+          btnText.textContent = `🔒 Enter Exact ₹${summary.grandTotal.toLocaleString('en-IN')} Paid Above to Confirm`;
           placeBtn.style.setProperty("background", "#94a3b8", "important");
           placeBtn.style.setProperty("box-shadow", "none", "important");
           placeBtn.style.setProperty("cursor", "not-allowed", "important");
@@ -631,6 +675,13 @@ export function initCheckoutModal(showToast) {
         utrInput.required = isUnlocked && isUpi;
         if (!isUpi || !isUnlocked) {
           utrInput.classList.remove("input-error");
+        }
+      }
+      if (paidAmountInput) {
+        paidAmountInput.disabled = !isUnlocked || !isUpi;
+        paidAmountInput.required = isUnlocked && isUpi;
+        if (!isUpi || !isUnlocked) {
+          paidAmountInput.classList.remove("input-error");
         }
       }
     }
@@ -680,6 +731,53 @@ export function initCheckoutModal(showToast) {
       return state;
     }
 
+    function updatePaidAmountFeedback() {
+      if (!paidAmountInput || !paidMatchPill || !paidAmountHint) return;
+      const rawStr = (paidAmountInput.value || "").trim();
+      const entered = getEnteredPaidAmount();
+      const matched = isPaidAmountMatched();
+
+      paidAmountInput.classList.remove("input-error");
+      if (utrBox) {
+        utrBox.classList.toggle("utr-box-valid", isUpiVerificationReady());
+      }
+
+      if (rawStr.length > 0 && !isAwaitingUtrLock) {
+        activateAwaitingUtrLock();
+      }
+
+      if (!rawStr) {
+        paidMatchPill.textContent = `Expected: ₹${summary.grandTotal.toLocaleString('en-IN')}`;
+        paidMatchPill.className = "paid-match-pill";
+        paidAmountHint.textContent = `Enter the exact rupee amount shown on your UPI payment receipt (₹${summary.grandTotal.toLocaleString('en-IN')}).`;
+        paidAmountHint.className = "sbi-utr-hint";
+        updatePayButtonState(getValidationState().isValid);
+        return;
+      }
+
+      if (matched) {
+        paidMatchPill.textContent = `✓ Exact ₹${summary.grandTotal.toLocaleString('en-IN')} Matched`;
+        paidMatchPill.className = "paid-match-pill matched";
+        paidAmountHint.textContent = `✓ Exact order total ₹${summary.grandTotal.toLocaleString('en-IN')} matched!`;
+        paidAmountHint.className = "sbi-utr-hint success";
+      } else if (Number.isFinite(entered) && entered < summary.grandTotal) {
+        const shortfall = summary.grandTotal - entered;
+        paidAmountInput.classList.add("input-error");
+        paidMatchPill.textContent = `⚠️ Short ₹${shortfall.toLocaleString('en-IN')}`;
+        paidMatchPill.className = "paid-match-pill mismatch";
+        paidAmountHint.textContent = `Amount mismatch! Paid ₹${entered.toLocaleString('en-IN')} is short by ₹${shortfall.toLocaleString('en-IN')}. Please pay the balance ₹${shortfall.toLocaleString('en-IN')} via UPI first.`;
+        paidAmountHint.className = "sbi-utr-hint error";
+      } else {
+        paidAmountInput.classList.add("input-error");
+        paidMatchPill.textContent = `Expected ₹${summary.grandTotal.toLocaleString('en-IN')}`;
+        paidMatchPill.className = "paid-match-pill mismatch";
+        paidAmountHint.textContent = `Please enter the exact order amount: ₹${summary.grandTotal.toLocaleString('en-IN')}.`;
+        paidAmountHint.className = "sbi-utr-hint error";
+      }
+
+      updatePayButtonState(getValidationState().isValid);
+    }
+
     function updateUtrFeedback() {
       if (!utrInput || !utrStatus || !utrHelper) return;
       const raw = getCleanUtr();
@@ -689,7 +787,7 @@ export function initCheckoutModal(showToast) {
 
       utrInput.classList.remove("input-error");
       if (utrBox) {
-        utrBox.classList.toggle("utr-box-valid", valid);
+        utrBox.classList.toggle("utr-box-valid", isUpiVerificationReady());
       }
 
       if (raw.length > 0 && !isAwaitingUtrLock) {
@@ -719,7 +817,9 @@ export function initCheckoutModal(showToast) {
       if (valid) {
         utrStatus.textContent = "✓ 12/12 digits";
         utrStatus.className = "utr-digit-status valid";
-        utrHelper.textContent = "✓ Valid 12-digit Transaction ID verified! Click Confirm below to complete & send on WhatsApp.";
+        utrHelper.textContent = isPaidAmountMatched()
+          ? "✓ Valid 12-digit Transaction ID & exact amount matched!"
+          : `✓ Valid 12-digit Transaction ID! Now enter exact ₹${summary.grandTotal.toLocaleString('en-IN')} paid below.`;
         utrHelper.className = "sbi-utr-hint success";
       } else {
         utrStatus.textContent = `${raw.length}/12 digits`;
@@ -740,6 +840,10 @@ export function initCheckoutModal(showToast) {
 
     if (utrInput) {
       utrInput.addEventListener("input", updateUtrFeedback);
+    }
+
+    if (paidAmountInput) {
+      paidAmountInput.addEventListener("input", updatePaidAmountFeedback);
     }
 
     if (openUpiAppBtn) {
@@ -850,9 +954,9 @@ export function initCheckoutModal(showToast) {
       const pincode = pincodeInput?.value.trim() || "673001";
       const paymentMethod = getSelectedMethod();
 
-      // Case 1: SBI UPI / BharatQR + Required 12-digit Transaction ID + WhatsApp
+      // Case 1: SBI UPI / BharatQR + Required 12-digit Transaction ID + Exact Paid Amount + Server Check + WhatsApp
       if (paymentMethod === "upi") {
-        const cleanUtr = (utrInput?.value || "").replace(/\s+/g, "");
+        const cleanUtr = getCleanUtr();
         if (!/^\d{12}$/.test(cleanUtr)) {
           if (utrInput) {
             utrInput.classList.add("input-error");
@@ -873,12 +977,87 @@ export function initCheckoutModal(showToast) {
           return;
         }
 
+        const enteredPaid = getEnteredPaidAmount();
+        if (enteredPaid !== summary.grandTotal) {
+          if (paidAmountInput) {
+            paidAmountInput.classList.add("input-error");
+            paidAmountInput.scrollIntoView({ behavior: "smooth", block: "center" });
+            paidAmountInput.focus();
+          }
+          updatePaidAmountFeedback();
+          if (typeof showToast === "function") {
+            showToast(`Paid amount must match exact order total ₹${summary.grandTotal.toLocaleString('en-IN')}.`);
+          }
+          return;
+        }
+
         if (placeBtn) placeBtn.disabled = true;
         if (btnSpinner) btnSpinner.style.display = "inline-block";
-        if (btnText) btnText.textContent = "Confirming Order & Opening WhatsApp...";
+        if (btnText) btnText.textContent = "Cross-Verifying Order & UTR with Server...";
 
         const orderItems = [...summary.items];
         const grandTotal = summary.grandTotal;
+        const couponCode = summary.appliedCoupon?.code || null;
+
+        // Cross-verify bill total & duplicate UTR with backend before confirming order
+        let verifiedByServer = false;
+        try {
+          const apiRes = await fetch("/api/orders", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              id: pendingUpiOrderId,
+              customerName,
+              phone,
+              email,
+              address,
+              city,
+              pincode,
+              items: orderItems,
+              total: grandTotal,
+              subtotal: summary.subtotal,
+              deliveryFee: summary.deliveryFee,
+              couponCode,
+              declaredPaidAmount: enteredPaid,
+              paymentMethod: "SBI UPI / BharatQR",
+              paymentId: cleanUtr
+            })
+          });
+
+          if (apiRes.ok) {
+            verifiedByServer = true;
+          } else if (apiRes.status === 404) {
+            // Local Vite dev/preview without serverless backend
+            verifiedByServer = false;
+          } else {
+            const errBody = await apiRes.json().catch(() => ({}));
+            const errMsg = errBody.error || "Unable to cross-verify order payment. Please check your UTR and amount.";
+            if (placeBtn) placeBtn.disabled = false;
+            if (btnSpinner) btnSpinner.style.display = "none";
+            updatePayButtonState(true);
+            if (apiRes.status === 409 && utrInput) {
+              utrInput.classList.add("input-error");
+              if (utrHelper) {
+                utrHelper.textContent = errMsg;
+                utrHelper.className = "sbi-utr-hint error";
+              }
+              utrInput.focus();
+            }
+            if (typeof showToast === "function") {
+              showToast(errMsg);
+            }
+            return;
+          }
+        } catch (netErr) {
+          if (placeBtn) placeBtn.disabled = false;
+          if (btnSpinner) btnSpinner.style.display = "none";
+          updatePayButtonState(true);
+          if (typeof showToast === "function") {
+            showToast("Network error verifying order. Please try again.");
+          }
+          return;
+        }
+
         const waUrl = buildWhatsAppUrl({
           orderId: pendingUpiOrderId,
           customerName,
@@ -890,7 +1069,7 @@ export function initCheckoutModal(showToast) {
           items: orderItems,
           subtotal: summary.subtotal,
           discount: summary.discount,
-          couponCode: summary.appliedCoupon?.code || null,
+          couponCode,
           deliveryFee: summary.deliveryFee,
           total: grandTotal,
           paymentMethod: "SBI UPI / BharatQR",
@@ -898,10 +1077,10 @@ export function initCheckoutModal(showToast) {
           isCod: false
         });
 
-        // Release no-back lock once valid 12-digit Transaction ID is submitted
+        // Release no-back lock once verified & submitted
         setAwaitingUtrLock(false, null);
 
-        // Open WhatsApp synchronously on user submit with full order details + UTR
+        // Open WhatsApp with full order details + UTR + exact verified total
         try {
           window.open(waUrl, "_blank", "noopener");
         } catch (err) {}
@@ -920,7 +1099,9 @@ export function initCheckoutModal(showToast) {
           subtotal: summary.subtotal,
           deliveryFee: summary.deliveryFee,
           discount: summary.discount,
-          couponCode: summary.appliedCoupon?.code || null,
+          couponCode,
+          declaredPaidAmount: enteredPaid,
+          persisted: verifiedByServer,
           waUrl
         });
         return;
@@ -996,29 +1177,33 @@ export function initCheckoutModal(showToast) {
       isCod
     });
 
-    // Persist new order into live Admin Dashboard via serverless API
-    try {
-      fetch("/api/orders", {
-        method: "POST",
-        keepalive: true,
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          id: orderId,
-          customerName,
-          phone,
-          email: paymentInfo.email || "",
-          address: paymentInfo.address || "",
-          city,
-          pincode: paymentInfo.pincode || "",
-          items,
-          total,
-          subtotal: subtotalAmount,
-          deliveryFee: deliveryFeeAmount,
-          paymentMethod: paymentInfo.method || (isCod ? "Cash on Delivery (COD)" : "SBI UPI / BharatQR"),
-          paymentId: paymentInfo.paymentId || null
-        })
-      }).catch(e => console.warn("Orders API sync warning:", e));
-    } catch (e) {}
+    // Persist new order into live Admin Dashboard via serverless API if not already persisted above
+    if (!paymentInfo.persisted) {
+      try {
+        fetch("/api/orders", {
+          method: "POST",
+          keepalive: true,
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            id: orderId,
+            customerName,
+            phone,
+            email: paymentInfo.email || "",
+            address: paymentInfo.address || "",
+            city,
+            pincode: paymentInfo.pincode || "",
+            items,
+            total,
+            subtotal: subtotalAmount,
+            deliveryFee: deliveryFeeAmount,
+            couponCode: paymentInfo.couponCode || null,
+            declaredPaidAmount: paymentInfo.declaredPaidAmount ?? (isCod ? 0 : total),
+            paymentMethod: paymentInfo.method || (isCod ? "Cash on Delivery (COD)" : "SBI UPI / BharatQR"),
+            paymentId: paymentInfo.paymentId || null
+          })
+        }).catch(e => console.warn("Orders API sync warning:", e));
+      } catch (e) {}
+    }
 
     modalContent.innerHTML = `
       <div class="order-success-card">

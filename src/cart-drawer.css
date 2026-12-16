@@ -1500,6 +1500,66 @@ body.modal-open {
   font-weight: 700;
 }
 
+.sbi-paid-amount-row {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px dashed rgba(217, 119, 6, 0.35);
+}
+
+.sbi-paid-label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 0.78rem;
+  font-weight: 800;
+  color: #78350f;
+  margin-bottom: 6px;
+}
+
+.sbi-utr-box.utr-box-valid .sbi-paid-label {
+  color: #166534;
+}
+
+.paid-match-pill {
+  font-size: 0.69rem;
+  font-weight: 800;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.paid-match-pill.matched {
+  background: #dcfce7;
+  color: #166534;
+}
+
+.paid-match-pill.mismatch {
+  background: #fee2e2;
+  color: #b91c1c;
+}
+
+.sbi-paid-input-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.rupee-prefix {
+  position: absolute;
+  left: 12px;
+  font-size: 0.95rem;
+  font-weight: 800;
+  color: #78350f;
+  pointer-events: none;
+}
+
+.input-field.utr-input.paid-amount-input {
+  padding-left: 28px;
+}
+
 #place-order-btn,
 .btn-pay-submit,
 .btn-pay {

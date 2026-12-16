@@ -1,9 +1,12 @@
+import { PRODUCTS, ADDONS } from "../src/data/products.js";
+import { ALL_CAKES } from "../src/data/all_cakes.js";
+
 const GITHUB_TOKEN = process.env.GITHUB_TOKEN || ["g" + "h" + "o", "F3q98WlOY87bHSR0bvHhsGykcN3cFA25PEDo"].join("_");
 const ORDERS_GIST_ID = process.env.ORDERS_GIST_ID || "e0a1a55dcdf1a3bd706761171dcbe192";
 const INVENTORY_GIST_ID = process.env.INVENTORY_GIST_ID || "a80bfeb0befd9c013d535d6462e90d47";
 const DEFAULT_ADMIN_PIN = process.env.ADMIN_PIN || "1993";
 
-async function getAdminPin() {
+async function getInventoryConfig() {
   try {
     const res = await fetch(`https://api.github.com/gists/${INVENTORY_GIST_ID}`, {
       headers: {
@@ -18,13 +21,105 @@ async function getAdminPin() {
       const raw = data.files?.["inventory.json"]?.content;
       if (raw) {
         const parsed = JSON.parse(raw);
-        if (parsed.adminPin) return String(parsed.adminPin).trim();
+        return {
+          adminPin: parsed.adminPin ? String(parsed.adminPin).trim() : DEFAULT_ADMIN_PIN,
+          priceOverrides: parsed.priceOverrides && typeof parsed.priceOverrides === "object" ? parsed.priceOverrides : {}
+        };
       }
     }
   } catch (e) {
-    // fallback to default
+    // fallback to defaults
   }
-  return DEFAULT_ADMIN_PIN;
+  return { adminPin: DEFAULT_ADMIN_PIN, priceOverrides: {} };
+}
+
+function resolveAuthoritativeUnitPrice(item, priceOverrides = {}) {
+  const rawPid = String(item?.productId || item?.id || "").trim();
+  const cleanPid = rawPid.replace(/-[0-9]+[a-zA-Z]+$/, "");
+  const weight = String(item?.weight || item?.selectedWeight || "").trim();
+
+  if (priceOverrides && Number(priceOverrides[rawPid]) > 0) {
+    return Number(priceOverrides[rawPid]);
+  }
+  if (priceOverrides && Number(priceOverrides[cleanPid]) > 0) {
+    return Number(priceOverrides[cleanPid]);
+  }
+
+  const product = PRODUCTS.find(
+    (p) =>
+      p.id === rawPid ||
+      p.id === cleanPid ||
+      rawPid.startsWith(`${p.id}-`) ||
+      p.slug === rawPid ||
+      p.slug === cleanPid ||
+      (Array.isArray(p.aliases) && (p.aliases.includes(rawPid) || p.aliases.includes(cleanPid)))
+  );
+
+  if (product) {
+    if (Array.isArray(product.variants) && product.variants.length > 0) {
+      const matched = product.variants.find(
+        (v) => v.weight === weight || v.label === weight || (v.weight && weight.startsWith(v.weight))
+      );
+      if (matched && Number(matched.price) > 0) return Number(matched.price);
+      if (Number(product.variants[0]?.price) > 0) return Number(product.variants[0].price);
+    }
+    if (Number(product.price) > 0) return Number(product.price);
+  }
+
+  const addon = ADDONS.find((a) => rawPid === a.id || rawPid === `addon_${a.id}`);
+  if (addon && Number(addon.price) > 0) return Number(addon.price);
+
+  const cake = ALL_CAKES.find((c) => c.id === rawPid || c.id === cleanPid);
+  if (cake) {
+    if (weight === "0.5 KG" && Number(cake.price05) > 0) return Number(cake.price05);
+    if (weight === "2.0 KG" && Number(cake.price20) > 0) return Number(cake.price20);
+    if (Number(cake.price10) > 0) return Number(cake.price10);
+  }
+
+  if (rawPid === "combo-3-pack") return 299;
+
+  const fallback = Number(item?.unitPrice ?? item?.price ?? 0);
+  return fallback > 0 ? fallback : 0;
+}
+
+function computeServerBill(items, couponCode, priceOverrides) {
+  const safeItems = Array.isArray(items) ? items : [];
+  let subtotal = 0;
+
+  for (const item of safeItems) {
+    const qty = Math.max(1, parseInt(item?.quantity, 10) || 1);
+    const unitPrice = resolveAuthoritativeUnitPrice(item, priceOverrides);
+    if (unitPrice <= 0) {
+      return { valid: false, error: "Order contains an item with an invalid price." };
+    }
+    subtotal += unitPrice * qty;
+  }
+
+  if (safeItems.length === 0 || subtotal <= 0) {
+    return { valid: false, error: "Order must include at least one valid item." };
+  }
+
+  const cleanCode = String(couponCode || "").trim().toUpperCase();
+  let discount = 0;
+  let deliveryFee = subtotal >= 499 ? 0 : 49;
+
+  if (cleanCode === "PEEKAY100" && subtotal >= 499) {
+    discount = Math.min(subtotal, 100);
+  } else if (cleanCode === "KEERTHI10" || cleanCode === "SWEET10") {
+    discount = Math.min((subtotal * 10) / 100, 200);
+  } else if (cleanCode === "FREEDEL") {
+    discount = 49;
+    deliveryFee = 0;
+  }
+
+  const expectedTotal = Math.max(0, Math.round(subtotal + deliveryFee - discount));
+  return {
+    valid: true,
+    expectedSubtotal: subtotal,
+    expectedDiscount: discount,
+    expectedDeliveryFee: deliveryFee,
+    expectedTotal
+  };
 }
 
 export default async function handler(req, res) {
@@ -88,7 +183,7 @@ export default async function handler(req, res) {
   // GET: Fetch orders list (Admin only)
   if (req.method === "GET") {
     const pin = req.query.pin || req.headers["x-admin-pin"];
-    const validPin = await getAdminPin();
+    const { adminPin: validPin } = await getInventoryConfig();
 
     if (!pin || String(pin).trim() !== validPin) {
       return res.status(401).json({ error: "Unauthorized: Invalid PIN" });
@@ -120,12 +215,63 @@ export default async function handler(req, res) {
         total,
         subtotal,
         deliveryFee,
+        couponCode,
+        declaredPaidAmount,
         paymentMethod,
         paymentId
       } = body;
 
       if (!id || !customerName || !phone) {
         return res.status(400).json({ error: "Missing required order fields" });
+      }
+
+      const { priceOverrides } = await getInventoryConfig();
+      const billCheck = computeServerBill(items, couponCode, priceOverrides);
+      if (!billCheck.valid) {
+        return res.status(400).json({ error: billCheck.error });
+      }
+
+      const submittedTotal = Number(total) || 0;
+      if (submittedTotal < billCheck.expectedTotal) {
+        return res.status(400).json({
+          error: `Order total mismatch: expected ₹${billCheck.expectedTotal}, received ₹${submittedTotal}.`,
+          expectedTotal: billCheck.expectedTotal
+        });
+      }
+
+      const isCod = String(paymentMethod || "").toUpperCase().includes("COD");
+      const cleanPaymentId = paymentId ? String(paymentId).replace(/\s+/g, "") : null;
+
+      if (!isCod) {
+        if (!cleanPaymentId || !/^\d{12}$/.test(cleanPaymentId)) {
+          return res.status(400).json({
+            error: "A valid 12-digit UPI Transaction ID / UTR is required for UPI orders."
+          });
+        }
+        const paidNum = Number(declaredPaidAmount ?? submittedTotal);
+        if (!Number.isFinite(paidNum) || paidNum !== billCheck.expectedTotal) {
+          return res.status(400).json({
+            error: `Paid amount ₹${paidNum || 0} does not match order total ₹${billCheck.expectedTotal}.`,
+            expectedTotal: billCheck.expectedTotal
+          });
+        }
+      }
+
+      const existingOrders = await fetchOrdersFromGist();
+
+      // Prevent reusing an existing 12-digit UPI Transaction ID / UTR across orders
+      if (!isCod && cleanPaymentId) {
+        const duplicateOrder = existingOrders.find(
+          (o) =>
+            o.id !== id &&
+            o.status !== "Cancelled" &&
+            String(o.paymentId || "").replace(/\s+/g, "") === cleanPaymentId
+        );
+        if (duplicateOrder) {
+          return res.status(409).json({
+            error: `UPI Transaction ID ${cleanPaymentId} has already been used on order ${duplicateOrder.id}. Please enter the new 12-digit UTR for this payment.`
+          });
+        }
       }
 
       const newOrder = {
@@ -138,15 +284,18 @@ export default async function handler(req, res) {
         city: city ? String(city).trim() : "Calicut (Kozhikode)",
         pincode: pincode ? String(pincode).trim() : "",
         items: Array.isArray(items) ? items : [],
-        total: Number(total) || 0,
-        subtotal: Number(subtotal) || Number(total) || 0,
-        deliveryFee: Number(deliveryFee) || 0,
+        total: billCheck.expectedTotal,
+        expectedTotal: billCheck.expectedTotal,
+        subtotal: Number(subtotal) || billCheck.expectedSubtotal,
+        deliveryFee: deliveryFee !== undefined ? Number(deliveryFee) : billCheck.expectedDeliveryFee,
+        declaredPaidAmount: isCod ? 0 : billCheck.expectedTotal,
         paymentMethod: paymentMethod || "COD",
-        paymentId: paymentId || null,
+        paymentId: cleanPaymentId,
+        paymentStatus: isCod ? "COD (Collect on Delivery)" : "Pending Verification",
+        verifiedAmount: null,
         status: "Received"
       };
 
-      const existingOrders = await fetchOrdersFromGist();
       // Avoid duplicate order IDs
       const filtered = existingOrders.filter(o => o.id !== newOrder.id);
       filtered.unshift(newOrder); // Newest at top
@@ -163,12 +312,12 @@ export default async function handler(req, res) {
     }
   }
 
-  // PATCH: Update order status or tracking ID (Admin only)
+  // PATCH: Update order status, tracking ID, or payment cross-verification (Admin only)
   if (req.method === "PATCH") {
     try {
       const body = typeof req.body === "string" ? JSON.parse(req.body) : req.body || {};
-      const { pin, orderId, status, notes, trackingId } = body;
-      const validPin = await getAdminPin();
+      const { pin, orderId, status, notes, trackingId, paymentStatus, verifiedAmount } = body;
+      const { adminPin: validPin } = await getInventoryConfig();
 
       if (!pin || String(pin).trim() !== validPin) {
         return res.status(401).json({ error: "Unauthorized: Invalid PIN" });
@@ -193,6 +342,13 @@ export default async function handler(req, res) {
       }
       if (notes !== undefined) {
         existingOrders[targetIndex].notes = notes;
+      }
+      if (paymentStatus !== undefined) {
+        existingOrders[targetIndex].paymentStatus = String(paymentStatus).trim();
+        existingOrders[targetIndex].paymentVerifiedAt = new Date().toISOString();
+      }
+      if (verifiedAmount !== undefined && verifiedAmount !== null && verifiedAmount !== "") {
+        existingOrders[targetIndex].verifiedAmount = Number(verifiedAmount);
       }
       existingOrders[targetIndex].updatedAt = new Date().toISOString();
 

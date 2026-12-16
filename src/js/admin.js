@@ -182,6 +182,12 @@ function renderOrders() {
       filtered = filtered.filter(o => String(o.paymentMethod).toUpperCase().includes("COD"));
     } else if (orderStatusFilter === "online") {
       filtered = filtered.filter(o => !String(o.paymentMethod).toUpperCase().includes("COD"));
+    } else if (orderStatusFilter === "unverified") {
+      filtered = filtered.filter(o =>
+        !String(o.paymentMethod).toUpperCase().includes("COD") &&
+        o.status !== "Cancelled" &&
+        o.paymentStatus !== "Verified"
+      );
     } else if (orderStatusFilter === "pending") {
       filtered = filtered.filter(o => o.status === "Received" || o.status === "Packing");
     } else {
@@ -224,9 +230,28 @@ function renderOrders() {
       ? `\n📮 *Speed Post Tracking ID:* ${order.trackingId}\n🔍 *Track Consignment:* https://www.indiapost.gov.in/_layouts/15/dpt.cept.tracking/trackconsignment.aspx` 
       : "";
     const isUpi = String(order.paymentMethod).toUpperCase().includes("UPI");
-    const isPendingUpi = isUpi && !order.paymentId;
+    const expectedAmt = Number(order.expectedTotal ?? order.total ?? 0);
+    const verifiedAmt = order.verifiedAmount !== null && order.verifiedAmount !== undefined ? Number(order.verifiedAmount) : null;
+    const isPaymentVerified = !isCod && order.paymentStatus === "Verified";
+    const isPaymentMismatch = !isCod && (order.paymentStatus === "Mismatch" || (verifiedAmt !== null && verifiedAmt < expectedAmt));
+    const isPendingUpi = !isCod && !isPaymentVerified && !isPaymentMismatch;
+    const shortfall = isPaymentMismatch && verifiedAmt !== null ? Math.max(0, expectedAmt - verifiedAmt) : 0;
+
+    const paymentBadgeClass = isCod
+      ? "cod"
+      : (isPaymentVerified ? "upi-verified" : (isPaymentMismatch ? "upi-mismatch" : "upi-pending"));
+    const paymentBadgeText = isCod
+      ? "💵 COD"
+      : (isPaymentVerified
+        ? `✓ UPI Verified (₹${(verifiedAmt ?? expectedAmt).toLocaleString("en-IN")})`
+        : (isPaymentMismatch
+          ? `⚠️ Short Payment (${verifiedAmt !== null ? `₹${verifiedAmt}` : "Mismatch"})`
+          : (order.paymentId ? "⏳ Verify Yono SBI" : "💬 WhatsApp UPI (Verify)")));
+
     const waText = encodeURIComponent(
-      `Hello ${order.customerName},\nThis is Keerthi Bakery regarding your order *${order.id}*.\nStatus: ${order.status}${order.status === "Dispatched" ? " (Dispatched via India Post Speed Post)" : ""}${trackingMsg}\nTotal: ₹${order.total} (${isCod ? 'Payable upon delivery' : (order.paymentId ? `Paid via UPI • UTR: ${order.paymentId}` : 'SBI UPI / BharatQR')})\nFresh snacks from our Kadavathur facility will reach you soon!`
+      isPaymentMismatch
+        ? `Hello ${order.customerName},\nRegarding your Keerthi Bakery order *${order.id}* (Total: ₹${expectedAmt}):\nWe received *₹${verifiedAmt ?? 0}* instead of *₹${expectedAmt}* in Yono SBI${order.paymentId ? ` (UTR: ${order.paymentId})` : ""}.\nPlease pay the remaining *₹${shortfall || expectedAmt}* to our official UPI ID (sbibhim.022211900923359-ym674480@sbipay) so we can pack and dispatch your snacks!`
+        : `Hello ${order.customerName},\nThis is Keerthi Bakery regarding your order *${order.id}*.\nStatus: ${order.status}${order.status === "Dispatched" ? " (Dispatched via India Post Speed Post)" : ""}${trackingMsg}\nTotal: ₹${order.total} (${isCod ? 'Payable upon delivery' : (order.paymentId ? `Paid via UPI • UTR: ${order.paymentId}` : 'SBI UPI / BharatQR')})\nFresh snacks from our Kadavathur facility will reach you soon!`
     );
 
     return `
@@ -237,8 +262,8 @@ function renderOrders() {
             <span class="order-timestamp">🕒 ${createdDate}</span>
           </div>
           <div class="order-badges-right">
-            <span class="payment-method-badge ${isCod ? 'cod' : (isPendingUpi ? 'upi-pending' : 'online')}">
-              ${isCod ? '💵 COD' : (isUpi ? (order.paymentId ? '⚡ SBI UPI (Verify UTR)' : '💬 WhatsApp UPI (Verify)') : '⚡ Online Paid')}
+            <span class="payment-method-badge ${paymentBadgeClass}">
+              ${paymentBadgeText}
             </span>
             <span class="order-status-badge ${statusClass}">${order.status || 'Received'}</span>
           </div>
@@ -292,10 +317,35 @@ function renderOrders() {
                 <span style="color:#166534; font-weight:700;">${order.deliveryFee ? `₹${order.deliveryFee}` : 'FREE'}</span>
               </div>
               <div style="display:flex; justify-content:space-between; font-size:0.92rem; font-weight:900; color:#8d191d; border-top:1px dashed #cbd5e1; padding-top:6px; margin-top:4px;">
-                <span>Total ${isCod ? 'Payable (COD)' : 'Paid'}</span>
-                <span>₹${(Number(order.total) || 0).toLocaleString('en-IN')}</span>
+                <span>Total ${isCod ? 'Payable (COD)' : 'Expected'}</span>
+                <span>₹${expectedAmt.toLocaleString('en-IN')}</span>
               </div>
             </div>
+
+            ${!isCod ? `
+              <!-- Cross-Verify Payment Amount Received in Yono SBI -->
+              <div class="payment-verify-box ${isPaymentVerified ? 'verified' : (isPaymentMismatch ? 'mismatch' : 'pending')}">
+                <div class="payment-verify-header">
+                  <span>🏦 Cross-Verify in Yono SBI</span>
+                  <strong>${isPaymentVerified ? `✓ Matched ₹${(verifiedAmt ?? expectedAmt).toLocaleString('en-IN')}` : (isPaymentMismatch ? `⚠️ Short ₹${shortfall.toLocaleString('en-IN')}` : `Check ₹${expectedAmt.toLocaleString('en-IN')}`)}</strong>
+                </div>
+                <div class="payment-verify-sub">
+                  Expected: <strong>₹${expectedAmt.toLocaleString('en-IN')}</strong>
+                  ${order.paymentId ? ` • UTR: <code>${order.paymentId}</code>` : ''}
+                </div>
+                <div class="payment-verify-controls">
+                  <input type="number" class="verify-amount-input" data-order-id="${order.id}" min="0" step="1"
+                         value="${verifiedAmt !== null ? verifiedAmt : expectedAmt}"
+                         title="Actual rupee amount credited in Yono SBI">
+                  <button type="button" class="btn-verify-upi" data-order-id="${order.id}" data-expected="${expectedAmt}">
+                    ✓ Verify
+                  </button>
+                  <button type="button" class="btn-mismatch-upi" data-order-id="${order.id}" data-expected="${expectedAmt}" title="Mark short / ₹1 payment">
+                    ⚠ Mismatch
+                  </button>
+                </div>
+              </div>
+            ` : ''}
           </div>
 
           <!-- Column 3: Change Status -->
@@ -351,6 +401,32 @@ function renderOrders() {
     };
   });
 
+  // Bind Payment Cross-Verification Buttons
+  container.querySelectorAll(".btn-verify-upi").forEach(btn => {
+    btn.onclick = async () => {
+      const targetOrderId = btn.dataset.orderId;
+      const expected = Number(btn.dataset.expected) || 0;
+      const amtInput = container.querySelector(`.verify-amount-input[data-order-id="${targetOrderId}"]`);
+      const enteredAmt = amtInput ? Number(amtInput.value) : expected;
+      if (!Number.isFinite(enteredAmt) || enteredAmt < expected) {
+        showToast(`Received ₹${enteredAmt || 0} is less than ₹${expected}. Use Mismatch if short paid!`, "error");
+        return;
+      }
+      await updatePaymentVerification(targetOrderId, "Verified", enteredAmt);
+    };
+  });
+
+  container.querySelectorAll(".btn-mismatch-upi").forEach(btn => {
+    btn.onclick = async () => {
+      const targetOrderId = btn.dataset.orderId;
+      const expected = Number(btn.dataset.expected) || 0;
+      const amtInput = container.querySelector(`.verify-amount-input[data-order-id="${targetOrderId}"]`);
+      let enteredAmt = amtInput ? Number(amtInput.value) : 0;
+      if (enteredAmt === expected) enteredAmt = 0;
+      await updatePaymentVerification(targetOrderId, "Mismatch", enteredAmt);
+    };
+  });
+
   // Bind Speed Post Tracking Save Buttons
   container.querySelectorAll(".btn-save-tracking").forEach(btn => {
     btn.onclick = async () => {
@@ -377,6 +453,19 @@ function renderOrders() {
 async function updateOrderStatus(orderId, status) {
   if (!adminPin) return;
 
+  const targetOrder = orders.find(o => o.id === orderId);
+  if (targetOrder) {
+    const isCod = String(targetOrder.paymentMethod).toUpperCase().includes("COD");
+    if (!isCod && status === "Dispatched" && targetOrder.paymentStatus === "Mismatch") {
+      showToast("Blocked Dispatch: Payment amount mismatch! Message customer for balance first.", "error");
+      renderOrders();
+      return;
+    }
+    if (!isCod && (status === "Packing" || status === "Dispatched") && targetOrder.paymentStatus !== "Verified") {
+      showToast("Reminder: Please verify the exact UPI amount in Yono SBI and click ✓ Verify!", "error");
+    }
+  }
+
   try {
     const res = await fetch("/api/orders", {
       method: "PATCH",
@@ -400,6 +489,45 @@ async function updateOrderStatus(orderId, status) {
   } catch (err) {
     console.error("Status update error:", err);
     showToast("Network error updating status", "error");
+  }
+}
+
+async function updatePaymentVerification(orderId, paymentStatus, verifiedAmount) {
+  if (!adminPin) {
+    showToast("Please enter PIN first", "error");
+    return;
+  }
+
+  try {
+    const res = await fetch("/api/orders", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        pin: adminPin,
+        orderId,
+        paymentStatus,
+        verifiedAmount
+      })
+    });
+
+    if (res.ok) {
+      const data = await res.json();
+      const idx = orders.findIndex(o => o.id === orderId);
+      if (idx !== -1 && data.order) {
+        orders[idx] = data.order;
+      }
+      renderOrders();
+      showToast(
+        paymentStatus === "Verified"
+          ? `Order ${orderId} payment verified (₹${verifiedAmount}) ✓`
+          : `Order ${orderId} marked as Amount Mismatch (₹${verifiedAmount}) ⚠️`
+      );
+    } else {
+      showToast("Failed to update payment verification", "error");
+    }
+  } catch (err) {
+    console.error("Payment verify error:", err);
+    showToast("Network error updating verification", "error");
   }
 }
 
