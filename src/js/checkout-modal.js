@@ -91,6 +91,36 @@ export function initCheckoutModal(showToast) {
   const modalContent = modal.querySelector(".checkout-modal-content");
   const closeBtn = modal.querySelector(".checkout-modal-close");
   const backdrop = modal.querySelector(".checkout-modal-backdrop");
+  let isAwaitingUtrLock = false;
+  let onLockBlockedHandler = null;
+
+  function setAwaitingUtrLock(active, onBlockedFn = null) {
+    if (active && !isAwaitingUtrLock) {
+      try {
+        window.history.pushState({ keerthiUtrLock: true }, "");
+      } catch (err) {}
+    }
+    isAwaitingUtrLock = Boolean(active);
+    onLockBlockedHandler = onBlockedFn;
+    if (closeBtn) {
+      closeBtn.classList.toggle("is-locked-close", isAwaitingUtrLock);
+      closeBtn.setAttribute(
+        "title",
+        isAwaitingUtrLock
+          ? "Enter 12-digit UPI Transaction ID to complete your order"
+          : "Close Checkout"
+      );
+    }
+  }
+
+  function promptUtrLockMessage() {
+    if (typeof onLockBlockedHandler === "function") {
+      onLockBlockedHandler();
+    }
+    if (typeof showToast === "function") {
+      showToast("Please enter your 12-digit UPI Transaction ID / UTR to complete your order.");
+    }
+  }
 
   function openCheckout() {
     const summary = cart.getSummary();
@@ -98,19 +128,43 @@ export function initCheckoutModal(showToast) {
       showToast("Your cart is empty! Add delicious snacks and bakery items first.");
       return;
     }
+    setAwaitingUtrLock(false, null);
     renderCheckoutSteps();
     modal.classList.add("active");
     document.body.classList.add("modal-open");
   }
 
-  function closeCheckout() {
+  function closeCheckout(force = false) {
+    if (!force && isAwaitingUtrLock && modal.classList.contains("active")) {
+      promptUtrLockMessage();
+      return;
+    }
+    setAwaitingUtrLock(false, null);
     modal.classList.remove("active");
     document.body.classList.remove("modal-open");
   }
 
   window.addEventListener("checkout:open", openCheckout);
-  if (closeBtn) closeBtn.onclick = closeCheckout;
-  if (backdrop) backdrop.onclick = closeCheckout;
+  window.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && modal.classList.contains("active")) {
+      if (isAwaitingUtrLock) {
+        e.preventDefault();
+        promptUtrLockMessage();
+      } else {
+        closeCheckout(true);
+      }
+    }
+  });
+  window.addEventListener("popstate", () => {
+    if (isAwaitingUtrLock && modal.classList.contains("active")) {
+      try {
+        window.history.pushState({ keerthiUtrLock: true }, "");
+      } catch (err) {}
+      promptUtrLockMessage();
+    }
+  });
+  if (closeBtn) closeBtn.onclick = () => closeCheckout(false);
+  if (backdrop) backdrop.onclick = () => closeCheckout(false);
 
   function renderCheckoutSteps() {
     const summary = cart.getSummary();
@@ -128,7 +182,7 @@ export function initCheckoutModal(showToast) {
 
           <form id="checkout-form" class="checkout-form-body">
             <!-- 1. Contact -->
-            <div class="checkout-section">
+            <div class="checkout-section" id="checkout-contact-section">
               <h3 class="section-title"><span class="step-num">1</span> Contact Information</h3>
               <div class="form-row">
                 <div class="form-group half">
@@ -147,7 +201,7 @@ export function initCheckoutModal(showToast) {
             </div>
 
             <!-- 2. Delivery Address -->
-            <div class="checkout-section">
+            <div class="checkout-section" id="checkout-address-section">
               <h3 class="section-title"><span class="step-num">2</span> Delivery Address</h3>
               <div class="form-group">
                 <label>Delivery Address / House / Flat / Street *</label>
@@ -256,10 +310,13 @@ export function initCheckoutModal(showToast) {
                     </div>
                   </div>
 
-                  <div class="sbi-utr-box">
-                    <label for="cust-utr" class="sbi-utr-label">
-                      <span>2. Enter 12-Digit UPI Transaction ID / UTR after paying *</span>
+                  <div class="sbi-utr-box" id="sbi-utr-box">
+                    <div class="sbi-utr-top-badge-row">
+                      <span class="utr-required-pill">⚡ REQUIRED AFTER PAYMENT</span>
                       <span class="utr-digit-status" id="utr-digit-status">0/12 digits</span>
+                    </div>
+                    <label for="cust-utr" class="sbi-utr-label">
+                      <span>2. Enter 12-Digit UPI Transaction ID / UTR *</span>
                     </label>
                     <input
                       type="text"
@@ -269,15 +326,15 @@ export function initCheckoutModal(showToast) {
                       autocomplete="off"
                       maxlength="24"
                       disabled
-                      placeholder="e.g. 435189204512 (12-digit UTR / UPI Ref No.)"
+                      placeholder="Enter 12-digit Transaction ID (e.g. 435189204512)"
                     >
                     <div class="sbi-utr-hint" id="utr-helper-msg">
-                      Find the 12-digit UTR / UPI Transaction ID in your GPay, PhonePe, Paytm, or BHIM payment receipt.
+                      Pay via QR or UPI App above, then enter the 12-digit Transaction ID / UTR from GPay, PhonePe, Paytm, or BHIM to continue.
                     </div>
                   </div>
                 </div>
 
-                <label class="payment-option">
+                <label class="payment-option" id="cod-payment-option">
                   <input type="radio" name="payment_method" value="cod" disabled>
                   <div class="payment-meta">
                     <div class="payment-name">💵 Cash on Delivery (COD)</div>
@@ -385,21 +442,28 @@ export function initCheckoutModal(showToast) {
     const citySelect = form.querySelector("#cust-city");
     const pincodeInput = form.querySelector("#cust-pincode");
 
+    const contactSection = modalContent.querySelector("#checkout-contact-section");
+    const addressSection = modalContent.querySelector("#checkout-address-section");
     const paymentSection = modalContent.querySelector("#checkout-payment-section");
     const paymentWrapper = modalContent.querySelector("#payment-options-wrapper");
     const lockPill = modalContent.querySelector("#payment-lock-pill");
     const lockBanner = modalContent.querySelector("#payment-lock-banner");
     const missingListEl = modalContent.querySelector("#payment-missing-list");
     const paymentRadios = form.querySelectorAll("input[name='payment_method']");
+    const codOption = modalContent.querySelector("#cod-payment-option");
+    const codRadio = form.querySelector("input[name='payment_method'][value='cod']");
 
     const placeBtn = modalContent.querySelector("#place-order-btn");
     const btnText = placeBtn?.querySelector(".btn-text");
     const btnSpinner = placeBtn?.querySelector(".btn-spinner");
     const upiPanel = modalContent.querySelector("#sbi-upi-payment-panel");
+    const utrBox = modalContent.querySelector("#sbi-utr-box");
     const utrInput = modalContent.querySelector("#cust-utr");
     const utrStatus = modalContent.querySelector("#utr-digit-status");
     const utrHelper = modalContent.querySelector("#utr-helper-msg");
     const copyUpiBtn = modalContent.querySelector("#btn-copy-upi");
+    const openUpiAppBtn = modalContent.querySelector("#btn-open-upi-app");
+    const saveQrBtn = modalContent.querySelector(".btn-save-qr");
     const summary = cart.getSummary();
 
     function getValidationState() {
@@ -468,9 +532,46 @@ export function initCheckoutModal(showToast) {
       });
     }
 
-    function getSelectedMethod() {
-      const selectedRadio = form.querySelector("input[name='payment_method']:checked");
-      return selectedRadio ? selectedRadio.value : "upi";
+    function getCleanUtr() {
+      return (utrInput?.value || "").replace(/\s+/g, "");
+    }
+
+    function isUtrComplete() {
+      return /^\d{12}$/.test(getCleanUtr());
+    }
+
+    function focusHighlightedUtrBox() {
+      if (!utrBox || !utrInput) return;
+      utrBox.classList.remove("utr-attention-pulse");
+      void utrBox.offsetWidth;
+      utrBox.classList.add("utr-attention-pulse");
+      utrInput.scrollIntoView({ behavior: "smooth", block: "center" });
+      utrInput.focus();
+    }
+
+    function activateAwaitingUtrLock() {
+      if (!getValidationState().isValid || getSelectedMethod() !== "upi") return;
+
+      setAwaitingUtrLock(true, focusHighlightedUtrBox);
+
+      [nameInput, phoneInput, emailInput, addressInput, pincodeInput].forEach((el) => {
+        if (el) el.readOnly = true;
+      });
+      if (contactSection) contactSection.classList.add("checkout-steps-locked");
+      if (addressSection) addressSection.classList.add("checkout-steps-locked");
+
+      if (codOption) codOption.classList.add("payment-option-locked");
+      if (codRadio) codRadio.disabled = true;
+
+      if (utrBox) utrBox.classList.add("utr-awaiting-lock");
+      if (lockPill) {
+        lockPill.textContent = "⏳ Awaiting Transaction ID";
+        lockPill.className = "payment-lock-pill awaiting";
+      }
+      if (utrHelper && !isUtrComplete()) {
+        utrHelper.textContent = "Payment initiated — enter your 12-digit UPI Transaction ID / UTR to proceed (cannot go back without confirming).";
+        utrHelper.className = "sbi-utr-hint highlight";
+      }
     }
 
     function updatePayButtonState(isUnlocked) {
@@ -487,14 +588,25 @@ export function initCheckoutModal(showToast) {
         return;
       }
 
-      placeBtn.disabled = false;
-      placeBtn.classList.remove("is-locked");
-      placeBtn.style.setProperty("cursor", "pointer", "important");
       if (method === "upi") {
-        btnText.textContent = `💬 Confirm UPI Order & Send on WhatsApp • ₹${summary.grandTotal.toLocaleString('en-IN')}`;
-        placeBtn.style.setProperty("background", "linear-gradient(135deg, #16a34a 0%, #15803d 100%)", "important");
-        placeBtn.style.setProperty("box-shadow", "0 8px 22px rgba(22, 163, 74, 0.38)", "important");
+        const utrReady = isUtrComplete();
+        placeBtn.disabled = !utrReady;
+        placeBtn.classList.toggle("is-locked", !utrReady);
+        if (!utrReady) {
+          btnText.textContent = "🔒 Enter 12-Digit Transaction ID Above to Confirm";
+          placeBtn.style.setProperty("background", "#94a3b8", "important");
+          placeBtn.style.setProperty("box-shadow", "none", "important");
+          placeBtn.style.setProperty("cursor", "not-allowed", "important");
+        } else {
+          btnText.textContent = `💬 Confirm UPI Order & Send on WhatsApp • ₹${summary.grandTotal.toLocaleString('en-IN')}`;
+          placeBtn.style.setProperty("background", "linear-gradient(135deg, #16a34a 0%, #15803d 100%)", "important");
+          placeBtn.style.setProperty("box-shadow", "0 8px 22px rgba(22, 163, 74, 0.38)", "important");
+          placeBtn.style.setProperty("cursor", "pointer", "important");
+        }
       } else {
+        placeBtn.disabled = false;
+        placeBtn.classList.remove("is-locked");
+        placeBtn.style.setProperty("cursor", "pointer", "important");
         btnText.textContent = `📦 Confirm Cash on Delivery Order • ₹${summary.grandTotal.toLocaleString('en-IN')}`;
         placeBtn.style.setProperty("background", "linear-gradient(135deg, #8d191d 0%, #631013 100%)", "important");
         placeBtn.style.setProperty("box-shadow", "0 8px 22px rgba(141, 25, 29, 0.45)", "important");
@@ -536,14 +648,18 @@ export function initCheckoutModal(showToast) {
         paymentWrapper.setAttribute("aria-disabled", unlocked ? "false" : "true");
       }
       paymentRadios.forEach((r) => {
-        r.disabled = !unlocked;
+        if (r.value === "cod" && isAwaitingUtrLock) {
+          r.disabled = true;
+        } else {
+          r.disabled = !unlocked;
+        }
       });
       if (copyUpiBtn) {
         copyUpiBtn.disabled = !unlocked;
       }
-      if (lockPill) {
+      if (lockPill && !isAwaitingUtrLock) {
         lockPill.textContent = unlocked ? "✓ Ready" : "🔒 Locked";
-        lockPill.classList.toggle("unlocked", unlocked);
+        lockPill.className = unlocked ? "payment-lock-pill unlocked" : "payment-lock-pill";
       }
       if (lockBanner) {
         lockBanner.style.display = unlocked ? "none" : "block";
@@ -559,17 +675,28 @@ export function initCheckoutModal(showToast) {
 
     function updateUtrFeedback() {
       if (!utrInput || !utrStatus || !utrHelper) return;
-      const raw = utrInput.value.replace(/\s+/g, "");
+      const raw = getCleanUtr();
       const hasNonDigit = /[^\d]/.test(raw);
       const digitsOnly = raw.replace(/\D/g, "");
+      const valid = /^\d{12}$/.test(raw);
 
       utrInput.classList.remove("input-error");
+      if (utrBox) {
+        utrBox.classList.toggle("utr-box-valid", valid);
+      }
+
+      if (raw.length > 0 && !isAwaitingUtrLock) {
+        activateAwaitingUtrLock();
+      }
 
       if (!raw) {
         utrStatus.textContent = "0/12 digits";
         utrStatus.className = "utr-digit-status";
-        utrHelper.textContent = "Find the 12-digit UTR / UPI Transaction ID in your GPay, PhonePe, Paytm, or BHIM payment receipt.";
-        utrHelper.className = "sbi-utr-hint";
+        utrHelper.textContent = isAwaitingUtrLock
+          ? "Payment initiated — enter your 12-digit UPI Transaction ID / UTR to proceed (cannot go back without confirming)."
+          : "Pay via QR or UPI App above, then enter the 12-digit Transaction ID / UTR from GPay, PhonePe, Paytm, or BHIM to continue.";
+        utrHelper.className = isAwaitingUtrLock ? "sbi-utr-hint highlight" : "sbi-utr-hint";
+        updatePayButtonState(getValidationState().isValid);
         return;
       }
 
@@ -578,13 +705,14 @@ export function initCheckoutModal(showToast) {
         utrStatus.className = "utr-digit-status invalid";
         utrHelper.textContent = "Enter the 12-digit numeric UTR / UPI Transaction ID only (not the T... ID).";
         utrHelper.className = "sbi-utr-hint error";
+        updatePayButtonState(getValidationState().isValid);
         return;
       }
 
-      if (/^\d{12}$/.test(raw)) {
+      if (valid) {
         utrStatus.textContent = "✓ 12/12 digits";
         utrStatus.className = "utr-digit-status valid";
-        utrHelper.textContent = "Valid 12-digit Transaction ID ready for WhatsApp & order confirmation.";
+        utrHelper.textContent = "✓ Valid 12-digit Transaction ID verified! Click Confirm below to complete & send on WhatsApp.";
         utrHelper.className = "sbi-utr-hint success";
       } else {
         utrStatus.textContent = `${raw.length}/12 digits`;
@@ -592,8 +720,9 @@ export function initCheckoutModal(showToast) {
         utrHelper.textContent = raw.length > 12
           ? "Transaction ID / UTR must be exactly 12 digits."
           : `Enter ${12 - raw.length} more digit${12 - raw.length === 1 ? '' : 's'} from your UPI payment receipt.`;
-        utrHelper.className = raw.length > 12 ? "sbi-utr-hint error" : "sbi-utr-hint";
+        utrHelper.className = raw.length > 12 ? "sbi-utr-hint error" : "sbi-utr-hint highlight";
       }
+      updatePayButtonState(getValidationState().isValid);
     }
 
     [nameInput, phoneInput, emailInput, addressInput, citySelect, pincodeInput].forEach((el) => {
@@ -604,6 +733,24 @@ export function initCheckoutModal(showToast) {
 
     if (utrInput) {
       utrInput.addEventListener("input", updateUtrFeedback);
+    }
+
+    if (openUpiAppBtn) {
+      openUpiAppBtn.addEventListener("click", () => {
+        activateAwaitingUtrLock();
+        setTimeout(() => {
+          focusHighlightedUtrBox();
+        }, 450);
+      });
+    }
+
+    if (saveQrBtn) {
+      saveQrBtn.addEventListener("click", () => {
+        activateAwaitingUtrLock();
+        setTimeout(() => {
+          focusHighlightedUtrBox();
+        }, 350);
+      });
     }
 
     if (paymentSection) {
@@ -627,12 +774,14 @@ export function initCheckoutModal(showToast) {
     if (copyUpiBtn) {
       copyUpiBtn.addEventListener("click", async () => {
         if (!getValidationState().isValid) return;
+        activateAwaitingUtrLock();
         try {
           await navigator.clipboard.writeText(SBI_MERCHANT_PAYMENT.upiId);
           copyUpiBtn.textContent = "✓ Copied";
           if (typeof showToast === "function") {
-            showToast(`Copied UPI ID: ${SBI_MERCHANT_PAYMENT.upiId}`);
+            showToast(`Copied UPI ID: ${SBI_MERCHANT_PAYMENT.upiId}. Enter Transaction ID after paying!`);
           }
+          focusHighlightedUtrBox();
           setTimeout(() => {
             copyUpiBtn.textContent = "Copy";
           }, 2200);
@@ -640,6 +789,7 @@ export function initCheckoutModal(showToast) {
           if (typeof showToast === "function") {
             showToast(`UPI ID: ${SBI_MERCHANT_PAYMENT.upiId}`);
           }
+          focusHighlightedUtrBox();
         }
       });
     }
@@ -649,9 +799,16 @@ export function initCheckoutModal(showToast) {
       opt.addEventListener("click", () => {
         const state = getValidationState();
         if (!state.isValid) return;
+        const radio = opt.querySelector("input[type='radio']");
+        if (radio && radio.value === "cod" && isAwaitingUtrLock) {
+          focusHighlightedUtrBox();
+          if (typeof showToast === "function") {
+            showToast("UPI payment started — please enter your 12-digit Transaction ID to complete your order.");
+          }
+          return;
+        }
         modalContent.querySelectorAll(".payment-option").forEach(o => o.classList.remove("selected"));
         opt.classList.add("selected");
-        const radio = opt.querySelector("input[type='radio']");
         if (radio) {
           radio.checked = true;
           syncPaymentPanelVisibility(true);
@@ -732,6 +889,9 @@ export function initCheckoutModal(showToast) {
           paymentId: cleanUtr,
           isCod: false
         });
+
+        // Release no-back lock once valid 12-digit Transaction ID is submitted
+        setAwaitingUtrLock(false, null);
 
         // Open WhatsApp synchronously on user submit with full order details + UTR
         try {

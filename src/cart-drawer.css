@@ -999,6 +999,29 @@ body.modal-open {
   border-color: #bbf7d0;
 }
 
+.payment-lock-pill.awaiting {
+  background: #fef3c7;
+  color: #b45309;
+  border-color: #f59e0b;
+}
+
+.checkout-steps-locked {
+  opacity: 0.72;
+  pointer-events: none;
+  user-select: none;
+}
+
+.payment-option.payment-option-locked {
+  opacity: 0.45;
+  filter: grayscale(0.5);
+  cursor: not-allowed;
+}
+
+.checkout-modal-close.modal-close-btn.is-locked-close {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
 .payment-lock-banner {
   background: #fffbeb;
   border: 1.5px dashed #f59e0b;
@@ -1334,10 +1357,64 @@ body.modal-open {
 }
 
 .sbi-utr-box {
-  background: #ffffff;
-  border: 1.5px solid rgba(141, 25, 29, 0.24);
-  border-radius: 10px;
-  padding: 10px 12px;
+  background: linear-gradient(180deg, #fffbeb 0%, #ffffff 100%);
+  border: 2px solid #f59e0b;
+  border-radius: 12px;
+  padding: 12px 14px;
+  box-shadow: 0 0 0 4px rgba(245, 158, 11, 0.16), 0 6px 18px rgba(180, 83, 9, 0.1);
+  transition: all 0.25s ease;
+}
+
+.sbi-utr-box.utr-awaiting-lock {
+  border-color: #d97706;
+  box-shadow: 0 0 0 5px rgba(245, 158, 11, 0.28), 0 10px 24px rgba(180, 83, 9, 0.16);
+}
+
+.sbi-utr-box.utr-box-valid {
+  background: linear-gradient(180deg, #f0fdf4 0%, #ffffff 100%);
+  border-color: #16a34a;
+  box-shadow: 0 0 0 4px rgba(22, 163, 74, 0.18);
+}
+
+@keyframes utrPulseGlow {
+  0%, 100% {
+    box-shadow: 0 0 0 4px rgba(245, 158, 11, 0.25), 0 8px 20px rgba(180, 83, 9, 0.15);
+    transform: scale(1);
+  }
+  50% {
+    box-shadow: 0 0 0 8px rgba(217, 119, 6, 0.42), 0 12px 28px rgba(180, 83, 9, 0.28);
+    transform: scale(1.012);
+  }
+}
+
+.sbi-utr-box.utr-attention-pulse {
+  animation: utrPulseGlow 0.65s ease-in-out 2;
+}
+
+.sbi-utr-top-badge-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 6px;
+}
+
+.utr-required-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: #b45309;
+  color: #ffffff;
+  font-size: 0.66rem;
+  font-weight: 800;
+  letter-spacing: 0.45px;
+  padding: 3px 8px;
+  border-radius: 6px;
+}
+
+.sbi-utr-box.utr-box-valid .utr-required-pill {
+  background: #15803d;
 }
 
 .sbi-utr-label {
@@ -1346,17 +1423,21 @@ body.modal-open {
   justify-content: space-between;
   gap: 8px;
   flex-wrap: wrap;
-  font-size: 0.76rem;
+  font-size: 0.8rem;
   font-weight: 800;
-  color: #8d191d;
-  margin-bottom: 6px;
+  color: #78350f;
+  margin-bottom: 7px;
+}
+
+.sbi-utr-box.utr-box-valid .sbi-utr-label {
+  color: #166534;
 }
 
 .utr-digit-status {
   font-size: 0.7rem;
   font-weight: 800;
-  color: #64748b;
-  background: #f1f5f9;
+  color: #92400e;
+  background: #fef3c7;
   padding: 2px 8px;
   border-radius: 999px;
 }
@@ -1373,9 +1454,23 @@ body.modal-open {
 
 .input-field.utr-input {
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  font-weight: 700;
-  letter-spacing: 0.6px;
+  font-size: 0.94rem;
+  font-weight: 800;
+  letter-spacing: 0.8px;
   color: #0f172a;
+  border: 2px solid #f59e0b;
+  background: #ffffff;
+  padding: 10px 12px;
+}
+
+.input-field.utr-input:focus {
+  border-color: #b45309;
+  box-shadow: 0 0 0 4px rgba(245, 158, 11, 0.25);
+}
+
+.sbi-utr-box.utr-box-valid .input-field.utr-input {
+  border-color: #16a34a;
+  box-shadow: 0 0 0 3px rgba(22, 163, 74, 0.16);
 }
 
 .input-field.utr-input.input-error {
@@ -1384,10 +1479,15 @@ body.modal-open {
 }
 
 .sbi-utr-hint {
-  font-size: 0.69rem;
-  color: #64748b;
-  margin-top: 5px;
-  line-height: 1.35;
+  font-size: 0.7rem;
+  color: #78350f;
+  margin-top: 6px;
+  line-height: 1.4;
+}
+
+.sbi-utr-hint.highlight {
+  color: #b45309;
+  font-weight: 700;
 }
 
 .sbi-utr-hint.error {
