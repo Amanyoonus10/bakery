@@ -1114,7 +1114,7 @@ body.keerthi-redesign-body {
   }
 }
 
-/* ── 3. Royal 2-Column Panoramic Hero Section (Full-Screen Viewport Luxury Edition) ── */
+/* ── 3. Royal Centered Hero Section (Full-Screen Viewport Luxury Edition) ── */
 .mockup-hero-section {
   position: relative;
   width: 100%;
@@ -1122,11 +1122,11 @@ body.keerthi-redesign-body {
   min-height: calc(100dvh - 81px);
   background-color: #150205;
   background: 
-    radial-gradient(ellipse at 75% 45%, rgba(202, 165, 95, 0.10) 0%, transparent 48%),
-    radial-gradient(circle at 25% 25%, rgba(105, 14, 20, 0.38) 0%, transparent 55%),
-    radial-gradient(ellipse at 60% 40%, #26040a 0%, #1a0206 40%, #100103 75%, #080002 100%);
+    radial-gradient(ellipse at 50% 42%, rgba(202, 165, 95, 0.11) 0%, transparent 52%),
+    radial-gradient(circle at 50% 25%, rgba(105, 14, 20, 0.4) 0%, transparent 58%),
+    radial-gradient(ellipse at 50% 45%, #26040a 0%, #1a0206 42%, #100103 75%, #080002 100%);
   border-bottom: 1.5px solid rgba(202, 165, 95, 0.38);
-  padding: clamp(14px, 2.8vh, 44px) 0;
+  padding: clamp(18px, 3.2vh, 48px) 0;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1134,14 +1134,15 @@ body.keerthi-redesign-body {
   overflow: hidden;
 }
 
-/* Ambient Golden Glow Halo behind Stage */
+/* Ambient Golden Glow Halo */
 .hero-ambient-glow {
   position: absolute;
-  top: 10%;
-  right: 5%;
-  width: clamp(400px, 45vw, 720px);
-  height: clamp(350px, 45vh, 540px);
-  background: radial-gradient(circle, rgba(105, 14, 20, 0.25) 0%, rgba(202, 165, 95, 0.08) 40%, transparent 70%);
+  top: 12%;
+  left: 50%;
+  transform: translateX(-50%);
+  width: clamp(380px, 52vw, 760px);
+  height: clamp(320px, 46vh, 540px);
+  background: radial-gradient(circle, rgba(105, 14, 20, 0.28) 0%, rgba(202, 165, 95, 0.1) 42%, transparent 72%);
   filter: blur(55px);
   pointer-events: none;
   z-index: 1;
@@ -1151,24 +1152,25 @@ body.keerthi-redesign-body {
   position: relative;
   z-index: 2;
   display: grid;
-  grid-template-columns: minmax(340px, 1fr) minmax(420px, 1.35fr);
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
   align-items: center;
-  gap: clamp(24px, 3.8vw, 68px);
   width: 100%;
-  max-width: min(1820px, 94vw);
+  max-width: min(920px, 94vw);
   margin: 0 auto;
-  padding: 0 clamp(20px, 3.5vw, 64px);
+  padding: 0 clamp(20px, 3.5vw, 48px);
   box-sizing: border-box;
 }
 
-/* Left Column: Editorial & Brand Proposition */
+/* Centered Column: Editorial & Brand Proposition */
 .hero-left-editorial {
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
+  align-items: center;
+  text-align: center;
   z-index: 2;
   width: 100%;
-  max-width: 660px;
+  max-width: 740px;
 }
 
 /* Prestige Heritage Pill */
@@ -1214,13 +1216,15 @@ body.keerthi-redesign-body {
 
 /* Master Brand Emblem Logo in Big Size */
 .hero-brand-logo-wrap {
-  display: block;
-  margin: 0 0 clamp(8px, 1.6vh, 18px) 0;
+  display: flex;
+  justify-content: center;
+  margin: 0 auto clamp(8px, 1.6vh, 18px) auto;
   max-width: 100%;
 }
 
 .hero-brand-logo-img {
   display: block;
+  margin: 0 auto;
   width: 100%;
   max-width: clamp(280px, 32vw, 420px);
   height: auto;
@@ -1286,8 +1290,8 @@ body.keerthi-redesign-body {
   color: rgba(255, 246, 238, 0.9);
   font-size: clamp(0.82rem, min(1vw, 1.6vh), 1rem);
   line-height: clamp(1.4, 2vh, 1.6);
-  margin: 0 0 clamp(10px, 1.8vh, 18px) 0;
-  max-width: min(540px, 100%);
+  margin: 0 auto clamp(12px, 2vh, 22px) auto;
+  max-width: min(600px, 100%);
   font-weight: 400;
   text-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
 }
@@ -1296,20 +1300,22 @@ body.keerthi-redesign-body {
 .hero-heritage-stats {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: clamp(12px, 1.5vw, 20px);
   background: rgba(32, 5, 11, 0.68);
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
   border: 1px solid rgba(202, 165, 95, 0.32);
   border-radius: 12px;
-  padding: clamp(6px, 1.1vh, 10px) clamp(12px, 1.4vw, 20px);
-  margin-bottom: clamp(12px, 2vh, 20px);
+  padding: clamp(6px, 1.1vh, 10px) clamp(16px, 1.8vw, 24px);
+  margin-bottom: clamp(14px, 2.2vh, 24px);
   box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
 }
 
 .hero-stat-item {
   display: flex;
   flex-direction: column;
+  align-items: center;
 }
 
 .hero-stat-number {
@@ -1319,6 +1325,7 @@ body.keerthi-redesign-body {
   line-height: 1.1;
   display: flex;
   align-items: center;
+  justify-content: center;
   gap: 4px;
 }
 
@@ -1346,6 +1353,7 @@ body.keerthi-redesign-body {
 .hero-actions-wrap {
   display: flex;
   align-items: center;
+  justify-content: center;
   gap: clamp(8px, 1vw, 14px);
   margin-bottom: 0;
   flex-wrap: wrap;
@@ -1452,167 +1460,26 @@ body.keerthi-redesign-body {
   letter-spacing: 0.15px;
 }
 
-/* Right Column: 5-Packet Showcase & Brand Seal */
-.hero-right-showcase {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  width: 100%;
-}
-
-.hero-showcase-header {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 14px;
-  width: 100%;
-  margin-bottom: 12px;
-}
-
-.hero-cursive-caption {
-  font-family: var(--font-script);
-  font-size: 1.85rem;
-  color: #fbe8c5;
-  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.6);
-  transform: rotate(-2deg);
-}
-
-/* Embossed 3D Royal Gold Seal */
-.circular-kerala-stamp {
-  width: 80px;
-  height: 80px;
-  border-radius: 50%;
-  background: radial-gradient(circle, #a11c21 0%, #750e12 70%, #52070a 100%);
-  border: 2px dashed #caa55f;
-  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.5), inset 0 2px 4px rgba(255, 255, 255, 0.25);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  animation: stamp-pulse 5s infinite ease-in-out;
-  flex-shrink: 0;
-}
-
-.circular-kerala-stamp.stamp-secondary {
-  animation-delay: -2.5s;
-}
-
-@keyframes stamp-pulse {
-  0%, 100% { transform: scale(1) rotate(0deg); }
-  50% { transform: scale(1.05) rotate(4deg); }
-}
-
-.stamp-inner-ring {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  text-align: center;
-  color: #caa55f;
-  padding: 4px;
-}
-
-.stamp-inner-ring i {
-  font-size: 1.5rem;
-  color: #f59e0b;
-}
-
-.stamp-inner-ring span {
-  font-size: 0.49rem;
-  font-weight: 800;
-  letter-spacing: 0.5px;
-  text-transform: uppercase;
-  margin-top: 2px;
-  line-height: 1.15;
-}
-
-/* Product Stage - Interactive Side-Scroll Panorama */
-/* Product Stage - Pure Infinite Looping Panorama */
-.hero-product-stage {
-  width: 100%;
-  aspect-ratio: 16 / 10;
-  max-height: clamp(320px, min(65vh, 48vw), 660px);
-  position: relative;
-  border-radius: clamp(14px, 1.8vw, 22px);
-  overflow: hidden;
-  box-shadow: 
-    0 0 45px rgba(202, 165, 95, 0.28),
-    0 16px 44px rgba(18, 2, 5, 0.45);
-  border: 2px solid rgba(202, 165, 95, 0.55);
-  background: #1c0307;
-}
-
-/* Horizontal Infinite Slider Track */
-.hero-slider-track {
-  display: flex;
-  width: 100%;
-  height: 100%;
-  position: relative;
-  will-change: transform;
-  cursor: grab;
-  user-select: none;
-}
-
-.hero-slider-track.is-dragging {
-  cursor: grabbing;
-}
-
-/* Slide Item */
-.hero-slide-item {
-  flex: 0 0 100%;
-  min-width: 100%;
-  width: 100%;
-  height: 100%;
-  position: relative;
-  overflow: hidden;
-}
-
-.hero-slide-item picture,
-.hero-slide-item .hero-product-img {
-  width: 100%;
-  height: 100%;
-  display: block;
-  object-fit: cover;
-  object-position: center;
-}
-
-.hero-product-img {
-  transition: transform 0.8s cubic-bezier(0.16, 1, 0.3, 1);
-}
-
-.hero-slide-item:hover .hero-product-img {
-  transform: scale(1.02);
-}
-
 /* ── Device Aspect Ratio & Proportional Auto-Fit Adaptations ── */
 
 /* 1. Ultrawide Displays (21:9 & wider, e.g. 2560x1080, 3440x1440) */
 @media (min-aspect-ratio: 19/10) and (min-width: 1400px) {
   .mockup-hero-section {
-    padding: clamp(14px, 2.4vh, 32px) 0;
+    padding: clamp(18px, 2.8vh, 36px) 0;
   }
   .mockup-hero-section .hero-master-grid {
-    grid-template-columns: minmax(420px, 1fr) minmax(580px, 1.4fr);
-    max-width: min(2040px, 94vw);
-    gap: clamp(36px, 5vw, 84px);
+    max-width: min(980px, 94vw);
   }
   .store-header .store-header-inner {
     max-width: min(2040px, 94vw);
   }
-  .hero-product-stage {
-    max-height: clamp(380px, 68vh, 680px);
-  }
   .hero-left-editorial {
-    max-width: 720px;
+    max-width: 780px;
   }
 }
 
 /* 2. Compact Landscape & 4:3 / 3:2 Tablet Devices (769px to 1140px, e.g. iPad, Surface) */
 @media (max-width: 1140px) and (min-width: 769px) {
-  .mockup-hero-section .hero-master-grid {
-    grid-template-columns: minmax(320px, 1fr) minmax(360px, 1.15fr);
-    gap: clamp(18px, 2.5vw, 36px);
-  }
   .hero-master-title {
     font-size: clamp(1.75rem, 3.4vw, 2.5rem);
   }
@@ -3910,10 +3777,6 @@ body.keerthi-redesign-body {
   .category-tri-grid {
     grid-template-columns: 1fr;
   }
-  .hero-master-grid {
-    grid-template-columns: 1fr;
-    gap: 28px;
-  }
   .hero-left-editorial {
     max-width: 100%;
   }
@@ -4062,13 +3925,7 @@ body.keerthi-redesign-body {
   }
   .hero-master-grid {
     grid-template-columns: 1fr;
-    gap: 18px;
     padding: 0 16px;
-  }
-  .hero-product-stage {
-    border-radius: 14px;
-    aspect-ratio: 16 / 10;
-    max-height: clamp(240px, 35vh, 340px);
   }
   .hero-left-editorial {
     max-width: 100%;
@@ -4102,11 +3959,12 @@ body.keerthi-redesign-body {
     margin-bottom: 14px;
   }
   .hero-heritage-stats {
-    padding: 8px 12px;
+    padding: 8px 18px;
     gap: 12px;
     margin-bottom: 16px;
-    justify-content: space-around;
-    width: 100%;
+    justify-content: center;
+    width: auto;
+    min-width: 160px;
     box-sizing: border-box;
   }
   .hero-stat-number {
@@ -4144,6 +4002,7 @@ body.keerthi-redesign-body {
   .hero-trust-bar-compact {
     display: flex !important;
     flex-wrap: wrap;
+    justify-content: center;
     gap: 8px 12px;
     width: 100%;
   }
@@ -4153,32 +4012,6 @@ body.keerthi-redesign-body {
   .trust-mini-pill {
     font-size: 0.72rem;
     line-height: 1.3;
-  }
-  .hero-right-showcase {
-    width: 100%;
-  }
-  .hero-showcase-header {
-    justify-content: flex-end;
-    gap: 8px;
-    margin-bottom: 8px;
-  }
-  .circular-kerala-stamp {
-    width: 62px;
-    height: 62px;
-  }
-  .stamp-inner-ring i {
-    font-size: 1.1rem;
-  }
-  .stamp-inner-ring span {
-    font-size: 0.39rem;
-    letter-spacing: 0.3px;
-  }
-  .hero-cursive-caption {
-    font-size: 1.25rem;
-  }
-  .hero-product-stage {
-    border-radius: 14px;
-    aspect-ratio: 16 / 10;
   }
   /* Category 3-Grid */
   .categories-showcase-section {
