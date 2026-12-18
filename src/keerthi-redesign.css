@@ -1196,7 +1196,7 @@ body.keerthi-redesign-body {
   filter: drop-shadow(0 14px 30px rgba(202, 165, 95, 0.3)) drop-shadow(0 8px 18px rgba(0, 0, 0, 0.5));
 }
 
-/* Master Title with Gold Shimmer (One Clean Horizontal Line) */
+/* Master Title with Gold Shimmer (One Clean Horizontal Line + Since 1996 Below) */
 .hero-master-title {
   font-family: var(--font-sans);
   font-style: normal;
@@ -1207,11 +1207,11 @@ body.keerthi-redesign-body {
   letter-spacing: -0.5px;
   margin: 0 0 clamp(10px, 1.6vh, 16px) 0;
   text-shadow: 0 4px 18px rgba(0, 0, 0, 0.5);
-  display: inline-flex;
-  flex-wrap: wrap;
-  align-items: baseline;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
   justify-content: center;
-  gap: 6px 12px;
+  gap: clamp(6px, 1vh, 10px);
   max-width: 100%;
 }
 
@@ -1233,13 +1233,13 @@ body.keerthi-redesign-body {
 .hero-title-since {
   font-family: var(--font-sans);
   font-style: normal;
-  font-size: 0.44em;
+  font-size: clamp(0.76rem, 1.15vw, 1.05rem);
   font-weight: 700;
   color: #fbe8c5;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.22em;
   text-transform: uppercase;
   opacity: 0.92;
-  display: inline-block;
+  display: block;
   white-space: nowrap;
 }
 
@@ -3857,7 +3857,7 @@ body.keerthi-redesign-body {
     font-size: clamp(1.2rem, 4.9vw, 2.1rem);
     line-height: 1.18;
     margin-bottom: 10px;
-    gap: 4px 10px;
+    gap: 6px;
   }
   .hero-master-sub {
     font-size: 0.86rem;
