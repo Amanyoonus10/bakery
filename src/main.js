@@ -47,19 +47,18 @@ document.addEventListener("DOMContentLoaded", () => {
   function updateLogoState(lang) {
     currentLang = lang;
     const isEn = lang === "en";
-    const srcPng = isEn ? "/images/keerthi_logo_clean_hq.png" : "/images/keerthi_logo_ml.png";
     const srcWebp = isEn ? "/images/keerthi_logo_clean_hq.webp" : "/images/keerthi_logo_ml.webp";
     if (langLabel) {
       langLabel.textContent = isEn ? "EN • മലയാളം" : "മലയാളം • EN";
     }
     if (mainLogo) {
-      mainLogo.src = srcPng;
+      mainLogo.src = srcWebp;
     }
     if (footerLogo) {
       footerLogo.src = srcWebp;
     }
     if (heroBrandLogo) {
-      heroBrandLogo.src = srcPng;
+      heroBrandLogo.src = srcWebp;
     }
     try {
       localStorage.setItem("keerthi_brand_lang", lang);

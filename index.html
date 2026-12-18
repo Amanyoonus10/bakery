@@ -16,6 +16,7 @@
 
   <!-- Favicon -->
   <link rel="icon" type="image/png" href="/favicon.png">
+  <link rel="preload" as="image" href="/images/keerthi_logo_clean_hq.webp" fetchpriority="high">
 
   <!-- Google Fonts: Playfair Display (Serif), Plus Jakarta Sans (Sans-serif), Caveat (Script) -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -25,10 +26,8 @@
   <!-- Remix Icons -->
   <link href="https://cdn.jsdelivr.net/npm/remixicon@3.5.0/fonts/remixicon.css" rel="stylesheet">
 
-  <!-- GSAP for Smooth Transitions & Interactive Effects -->
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.2/gsap.min.js"></script>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.2/ScrollTrigger.min.js"></script>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.2/Draggable.min.js"></script>
+  <!-- GSAP for Nav Overlay Transitions -->
+  <script defer src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.2/gsap.min.js"></script>
 
   <!-- Stylesheets -->
   <link rel="stylesheet" href="/src/style.css">
@@ -45,7 +44,7 @@
       <!-- Brand Logo: Exact Keerthi Bakery Emblem -->
       <a href="index.html" class="store-brand-link logo" id="storeBrandLogoLink" title="Keerthi Bakery - Real Taste Real Quality">
         <div class="store-brand-badge">
-          <img src="/images/keerthi_logo_clean_hq.png" alt="Keerthi Bakery - Real Taste Real Quality" class="brand-badge-img logo-img" id="mainStoreLogo">
+          <img src="/images/keerthi_logo_clean_hq.webp" onerror="this.onerror=null;this.src='/images/keerthi_logo_clean_hq.png'" alt="Keerthi Bakery - Real Taste Real Quality" class="brand-badge-img logo-img" id="mainStoreLogo">
         </div>
       </a>
 
@@ -171,16 +170,13 @@
         </ul>
       </div>
       <div class="nav-asset">
-        <img src="/images/keerthi_logo_clean_hq.png" alt="Keerthi Bakery Logo" style="height: 44px; object-fit: contain;" />
+        <img src="/images/keerthi_logo_clean_hq.webp" onerror="this.onerror=null;this.src='/images/keerthi_logo_clean_hq.png'" alt="Keerthi Bakery Logo" loading="lazy" style="height: 44px; object-fit: contain;" />
       </div>
     </div>
   </div>
 
   <!-- ==========================================================================
-       3. FULL-WIDTH PANORAMIC HERO SECTION (EXACT MOCKUP)
-       ========================================================================== -->
-  <!-- ==========================================================================
-       3. ROYAL 2-COLUMN PANORAMIC HERO SECTION (FULL SCREEN LUXURY SHOWCASE)
+       3. ROYAL CENTERED HERO SECTION
        ========================================================================== -->
   <section class="mockup-hero-section" id="home">
     <!-- Ambient Golden Glow Halo -->
@@ -195,7 +191,8 @@
         <div class="hero-brand-logo-wrap">
           <h1 class="hero-sr-title" style="position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;">Keerthi Bakery - Real Taste Real Quality Since 1996</h1>
           <img 
-            src="/images/keerthi_logo_clean_hq.png" 
+            src="/images/keerthi_logo_clean_hq.webp" 
+            onerror="this.onerror=null;this.src='/images/keerthi_logo_clean_hq.png'"
             alt="Keerthi Bakery - Real Taste Real Quality Since 1996" 
             class="hero-brand-logo-img" 
             id="heroBrandLogo"
@@ -207,8 +204,8 @@
         
         <!-- Master Title with Gold Shimmer Accent (Under Logo) -->
         <h2 class="hero-master-title">
-          <span class="hero-title-shimmer">Real Taste.</span><br>
-          <span class="hero-title-shimmer">Real Quality.</span> <span class="hero-title-since">Since 1996</span>
+          <span class="hero-title-shimmer">Real Taste. Real Quality.</span>
+          <span class="hero-title-since">Since 1996</span>
         </h2>
         
         <!-- Sensory Description -->
