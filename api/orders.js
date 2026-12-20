@@ -5,6 +5,7 @@ const GITHUB_TOKEN = process.env.GITHUB_TOKEN || ["g" + "h" + "o", "F3q98WlOY87b
 const ORDERS_GIST_ID = process.env.ORDERS_GIST_ID || "e0a1a55dcdf1a3bd706761171dcbe192";
 const INVENTORY_GIST_ID = process.env.INVENTORY_GIST_ID || "a80bfeb0befd9c013d535d6462e90d47";
 const DEFAULT_ADMIN_PIN = process.env.ADMIN_PIN || "1993";
+const PAYMENTS_BLOCKED = process.env.PAYMENTS_BLOCKED !== "false";
 
 async function getInventoryConfig() {
   try {
@@ -201,6 +202,12 @@ export default async function handler(req, res) {
 
   // POST: Record new customer order from storefront
   if (req.method === "POST") {
+    if (PAYMENTS_BLOCKED) {
+      return res.status(503).json({
+        error: "Online payments and checkout are temporarily paused. Contact +91 94471 23450 on WhatsApp.",
+        paymentsBlocked: true
+      });
+    }
     try {
       const body = typeof req.body === "string" ? JSON.parse(req.body) : req.body || {};
       const {

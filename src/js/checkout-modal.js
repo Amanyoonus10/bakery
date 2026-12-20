@@ -1,11 +1,18 @@
 import { cart } from "./cart.js";
 import confetti from "canvas-confetti";
 
+export const PAYMENTS_BLOCKED = true;
+
 export const WHATSAPP_PAYMENT_CONFIG = {
   whatsappNumber: "919447123450",
   displayPhone: "+91 94471 23450",
   businessName: "Keerthi Bakery (Pee Kay Group)"
 };
+
+export function buildWhatsAppEnquiryUrl() {
+  const text = "Hello Keerthi Bakery, I would like to enquire about products while online payments are paused.";
+  return `https://wa.me/${WHATSAPP_PAYMENT_CONFIG.whatsappNumber}?text=${encodeURIComponent(text)}`;
+}
 
 function buildWhatsAppOrderMessage({
   orderId,
@@ -74,6 +81,12 @@ export function initCheckoutModal(showToast) {
 
   function openCheckout() {
     const summary = cart.getSummary();
+    if (PAYMENTS_BLOCKED) {
+      renderCheckoutBlocked(summary);
+      modal.classList.add("active");
+      document.body.classList.add("modal-open");
+      return;
+    }
     if (summary.items.length === 0) {
       showToast("Your cart is empty! Add delicious snacks and bakery items first.");
       return;
@@ -81,6 +94,114 @@ export function initCheckoutModal(showToast) {
     renderCheckoutSteps();
     modal.classList.add("active");
     document.body.classList.add("modal-open");
+  }
+
+  function renderCheckoutBlocked(summary) {
+    const waEnquiryUrl = buildWhatsAppEnquiryUrl();
+    const hasItems = summary.items && summary.items.length > 0;
+
+    modalContent.innerHTML = `
+      <div class="checkout-layout">
+        <!-- Left: Payments Temporarily Paused Notice -->
+        <div class="checkout-form-col">
+          <div class="checkout-brand-header">
+            <img src="/images/keerthi_logo_clean_hq.webp" onerror="this.onerror=null;this.src='/images/keerthi_logo_clean_hq.png'" alt="Keerthi Bakery - Pee Kay Group" class="checkout-logo">
+            <div class="checkout-badge" style="background:#fef3c7; color:#92400e; border:1px solid rgba(217,119,6,0.35);">Payments Paused</div>
+          </div>
+
+          <div class="checkout-section" style="background:#fffbeb; border:1.5px solid rgba(217,119,6,0.35); border-left:4px solid #d97706; border-radius:14px; padding:20px 22px; margin-bottom:18px;">
+            <div style="display:flex; align-items:flex-start; gap:12px;">
+              <div style="width:40px; height:40px; border-radius:10px; background:rgba(217,119,6,0.14); color:#b45309; display:flex; align-items:center; justify-content:center; font-size:1.25rem; flex-shrink:0;">🔒</div>
+              <div>
+                <h3 style="margin:0 0 6px 0; font-size:1.12rem; font-weight:800; color:#78350f;">Online payments are temporarily paused</h3>
+                <p style="margin:0; font-size:0.9rem; line-height:1.55; color:#92400e;">
+                  Online payments and Cash on Delivery (COD) checkout are currently blocked for now. You can keep browsing all products freely or contact us directly on WhatsApp for assistance.
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <div class="checkout-section" style="opacity:0.72;">
+            <h3 class="section-title">
+              <span class="step-num">🔒</span>
+              <span>Unavailable Payment Methods</span>
+            </h3>
+            <div class="payment-options-grid" aria-disabled="true" style="pointer-events:none;">
+              <div class="payment-option" style="background:#f8fafc; cursor:not-allowed;">
+                <div class="payment-meta">
+                  <div class="payment-name">💬 Pay via WhatsApp (${WHATSAPP_PAYMENT_CONFIG.displayPhone})</div>
+                  <div class="payment-desc">Temporarily paused</div>
+                </div>
+                <span class="pay-tag" style="background:#fee2e2; color:#991b1b; font-weight:800;">Blocked</span>
+              </div>
+              <div class="payment-option" style="background:#f8fafc; cursor:not-allowed;">
+                <div class="payment-meta">
+                  <div class="payment-name">💵 Cash on Delivery (COD)</div>
+                  <div class="payment-desc">Temporarily paused</div>
+                </div>
+                <span class="pay-tag" style="background:#fee2e2; color:#991b1b; font-weight:800;">Blocked</span>
+              </div>
+            </div>
+          </div>
+
+          <div style="display:flex; flex-wrap:wrap; gap:12px; margin-top:18px;">
+            <a href="${waEnquiryUrl}"
+               target="_blank"
+               rel="noopener"
+               style="flex:1 1 240px; display:inline-flex; align-items:center; justify-content:center; gap:8px; background:#16a34a; color:#ffffff; font-weight:800; font-size:0.94rem; padding:13px 20px; border-radius:10px; text-decoration:none; box-shadow:0 6px 18px rgba(22,163,74,0.3);">
+              <span>💬 Contact WhatsApp (${WHATSAPP_PAYMENT_CONFIG.displayPhone})</span>
+            </a>
+            <button type="button" id="checkout-blocked-close-btn" style="flex:0 1 auto; background:#ffffff; color:#8d191d; border:1.5px solid #8d191d; font-weight:800; font-size:0.9rem; padding:13px 20px; border-radius:10px; cursor:pointer;">
+              Continue Browsing
+            </button>
+          </div>
+        </div>
+
+        <!-- Right: Summary Sidebar -->
+        <div class="checkout-summary-col">
+          ${hasItems ? `
+            <h4 class="summary-heading">Saved Bag (${summary.count} item${summary.count === 1 ? '' : 's'})</h4>
+            <div class="checkout-summary-items">
+              ${summary.items.map(item => `
+                <div class="summary-mini-item">
+                  <div class="mini-thumb-wrap">
+                    <img src="${item.image || '/images/keerthi_pouch_cutout.png'}" alt="${item.name}" class="mini-thumb" onerror="this.src='/images/keerthi_pouch_cutout.png'">
+                    <span class="mini-qty">${item.quantity}</span>
+                  </div>
+                  <div class="mini-info">
+                    <div class="mini-title">${item.name}</div>
+                    <div class="mini-sub">${item.weight || '500g Pack'} • Pure Coconut Oil 🥥</div>
+                  </div>
+                  <div class="mini-price">₹${(item.unitPrice * item.quantity).toLocaleString('en-IN')}</div>
+                </div>
+              `).join('')}
+            </div>
+            <div class="checkout-bill-card">
+              <div class="bill-row">
+                <span>Items Subtotal</span>
+                <span>₹${summary.subtotal.toLocaleString('en-IN')}</span>
+              </div>
+              <div class="bill-row bill-grand-total">
+                <span>Estimated Total</span>
+                <span class="grand-amount">₹${summary.grandTotal.toLocaleString('en-IN')}</span>
+              </div>
+            </div>
+          ` : `
+            <h4 class="summary-heading">Store Notice</h4>
+          `}
+
+          <div class="bakery-assurance-card">
+            <div class="assurance-title">🥥 Keerthi Real Taste, Real Quality Promise</div>
+            <p>Need product pricing, bulk gift enquiries, or store pickup details? Message our Kadavathur team directly on WhatsApp at <strong>${WHATSAPP_PAYMENT_CONFIG.displayPhone}</strong>.</p>
+          </div>
+        </div>
+      </div>
+    `;
+
+    const continueBtn = modalContent.querySelector("#checkout-blocked-close-btn");
+    if (continueBtn) {
+      continueBtn.onclick = closeCheckout;
+    }
   }
 
   function closeCheckout() {
@@ -98,6 +219,10 @@ export function initCheckoutModal(showToast) {
   if (backdrop) backdrop.onclick = closeCheckout;
 
   function renderCheckoutSteps() {
+    if (PAYMENTS_BLOCKED) {
+      renderCheckoutBlocked(cart.getSummary());
+      return;
+    }
     const summary = cart.getSummary();
     const pendingWaOrderId = "KB-WA-" + Math.floor(100000 + Math.random() * 900000);
 
@@ -613,6 +738,7 @@ export function initCheckoutModal(showToast) {
   }
 
   function renderOrderSuccess(orderId, customerName, phone, city, total, items, paymentInfo = {}) {
+    if (PAYMENTS_BLOCKED) return;
     const isCod = paymentInfo.method && paymentInfo.method.includes("COD");
     const subtotalAmount = paymentInfo.subtotal ?? (total - (paymentInfo.deliveryFee || 0));
     const deliveryFeeAmount = paymentInfo.deliveryFee || 0;

@@ -1,5 +1,6 @@
 import { PRODUCTS, CATEGORIES } from "../data/products.js";
 import { cart } from "./cart.js";
+import { PAYMENTS_BLOCKED, WHATSAPP_PAYMENT_CONFIG } from "./checkout-modal.js";
 
 export function initProductsUI(showToast) {
   const grid = document.getElementById("products-grid");
@@ -358,8 +359,8 @@ export function initProductsUI(showToast) {
               <button type="button" id="modal-add-to-cart-btn" class="btn btn-primary btn-large">
                 🛒 Add to Cart • ₹${currentPrice}
               </button>
-              <button type="button" id="modal-buy-now-btn" class="btn btn-secondary btn-large">
-                ⚡ Buy Now (Express)
+              <button type="button" id="modal-buy-now-btn" class="btn btn-secondary btn-large" ${PAYMENTS_BLOCKED ? 'disabled aria-disabled="true" style="background:#94a3b8;color:#fff;cursor:not-allowed;opacity:0.85;"' : ''}>
+                ${PAYMENTS_BLOCKED ? '🔒 Payments Paused' : '⚡ Buy Now (Express)'}
               </button>
             </div>
 
@@ -435,6 +436,10 @@ export function initProductsUI(showToast) {
       const buyNowBtn = quickViewModal.querySelector("#modal-buy-now-btn");
       if (buyNowBtn) {
         buyNowBtn.addEventListener("click", () => {
+          if (PAYMENTS_BLOCKED) {
+            showToast(`Online payments are temporarily paused. Contact WhatsApp ${WHATSAPP_PAYMENT_CONFIG.displayPhone}.`);
+            return;
+          }
           cart.addItem({
             productId: product.id,
             weight: selectedWeight,

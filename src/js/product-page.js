@@ -3,7 +3,7 @@ import { cart } from "./cart.js";
 import { wishlist } from "./wishlist-store.js";
 import { isSoldOut } from "./inventory.js";
 import { initCartDrawerUI } from "./cart-drawer-ui.js";
-import { initCheckoutModal } from "./checkout-modal.js";
+import { initCheckoutModal, PAYMENTS_BLOCKED, WHATSAPP_PAYMENT_CONFIG, buildWhatsAppEnquiryUrl } from "./checkout-modal.js";
 import { initWishlistUI } from "./wishlist-ui.js";
 import { initAccountUI } from "./account-ui.js";
 import confetti from "canvas-confetti";
@@ -255,6 +255,23 @@ function renderProductDetails(product) {
       checkoutBtn.style.border = "1.5px solid #fecaca";
       checkoutBtn.style.cursor = "not-allowed";
       checkoutBtn.style.opacity = "0.9";
+    } else if (PAYMENTS_BLOCKED) {
+      checkoutBtn.disabled = true;
+      checkoutBtn.textContent = "🔒 PAYMENTS TEMPORARILY PAUSED";
+      checkoutBtn.style.background = "#f1f5f9";
+      checkoutBtn.style.color = "#64748b";
+      checkoutBtn.style.border = "1.5px solid #cbd5e1";
+      checkoutBtn.style.cursor = "not-allowed";
+      checkoutBtn.style.boxShadow = "none";
+
+      const ctaRow = checkoutBtn.closest(".haldiram-cta-row");
+      if (ctaRow && !document.getElementById("pdpPaymentsPausedNotice")) {
+        const notice = document.createElement("div");
+        notice.id = "pdpPaymentsPausedNotice";
+        notice.style.cssText = "margin-top: 12px; padding: 10px 14px; background: #fffbeb; border: 1px solid rgba(217, 119, 6, 0.35); border-left: 4px solid #d97706; border-radius: 10px; font-size: 0.84rem; color: #78350f; line-height: 1.45;";
+        notice.innerHTML = `🔒 <strong>Online payments are temporarily paused.</strong> Checkout is currently blocked — <a href="${buildWhatsAppEnquiryUrl()}" target="_blank" rel="noopener" style="color: #15803d; font-weight: 800; text-decoration: underline;">contact us on WhatsApp (${WHATSAPP_PAYMENT_CONFIG.displayPhone})</a>.`;
+        ctaRow.insertAdjacentElement("afterend", notice);
+      }
     } else {
       checkoutBtn.disabled = false;
       checkoutBtn.textContent = "CHECKOUT";
