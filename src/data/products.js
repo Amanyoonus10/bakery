@@ -1,5 +1,41 @@
 export const PRODUCTS = [
   {
+    "id": "keerthi-payment-test",
+    "slug": "payment_test",
+    "name": "KEERTHI ₹1 PAYMENT TEST PACK",
+    "title": "₹1 Payment Test Pack",
+    "category": "biscuits",
+    "badge": "Test ₹1 🧪",
+    "badgeClass": "fresh",
+    "price": 1,
+    "unit": "Test Pack",
+    "variants": [
+      {
+        "label": "Test Pack",
+        "weight": "Test Pack",
+        "price": 1,
+        "default": true
+      }
+    ],
+    "eyebrow": "PAYMENT GATEWAY VERIFICATION",
+    "tagline": "₹1 Live Test Item • Free Delivery When Ordered Alone",
+    "ingredients": "Live Razorpay gateway test item (testing only).",
+    "description": "₹1 live payment test product for verifying Razorpay UPI/Card checkout and automatic order confirmation.",
+    "nutrition": "Testing item only — Total payable ₹1.",
+    "tags": [
+      "test",
+      "1rs",
+      "payment-test",
+      "razorpay"
+    ],
+    "image": "/images/keerthi_logo_clean_hq.webp",
+    "imageWebp": "/images/keerthi_logo_clean_hq.webp",
+    "imageCutout": "/images/keerthi_logo_clean_hq.png",
+    "priceText": "₹1 / Test Pack",
+    "rating": 5.0,
+    "reviewCount": 1
+  },
+  {
     "id": "keerthi-banana-chips",
     "shopify_id": 9773529432323,
     "shopify_variant_id": 50103692558595,

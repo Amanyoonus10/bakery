@@ -224,9 +224,20 @@ class CartManager {
     return 0;
   }
 
+  isTestOnlyOrder() {
+    return (
+      this.items.length > 0 &&
+      this.items.every((item) => {
+        const pid = String(item.productId || item.id || "");
+        return pid === "keerthi-payment-test" || pid.startsWith("keerthi-payment-test-");
+      })
+    );
+  }
+
   getDeliveryFee() {
     const subtotal = this.getSubtotal();
     if (subtotal === 0) return 0;
+    if (this.isTestOnlyOrder()) return 0;
     if (this.appliedCoupon && this.appliedCoupon.type === "free_delivery") return 0;
     if (subtotal >= 499) return 0; // Free delivery over ₹499
     return 49;
@@ -245,6 +256,9 @@ class CartManager {
 
   getFreeShippingThreshold() {
     const subtotal = this.getSubtotal();
+    if (this.isTestOnlyOrder()) {
+      return { target: 1, current: subtotal, progress: 100, remaining: 0, qualified: true };
+    }
     const target = 499;
     const progress = Math.min(100, Math.round((subtotal / target) * 100));
     const remaining = Math.max(0, target - subtotal);

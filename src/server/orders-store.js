@@ -145,10 +145,14 @@ export function computeServerBill(items, couponCode, priceOverrides = {}) {
     return { valid: false, error: "Order must include at least one valid item." };
   }
 
+  const isTestOnlyOrder =
+    normalizedItems.length > 0 &&
+    normalizedItems.every((i) => i.productId === "keerthi-payment-test" || i.productId.startsWith("keerthi-payment-test-"));
+
   const cleanCode = String(couponCode || "").trim().toUpperCase();
   let discount = 0;
   let appliedCouponCode = null;
-  let deliveryFee = subtotal >= 499 ? 0 : 49;
+  let deliveryFee = (isTestOnlyOrder || subtotal >= 499) ? 0 : 49;
 
   if (cleanCode === "PEEKAY100" && subtotal >= 499) {
     discount = Math.min(subtotal, 100);
