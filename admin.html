@@ -136,7 +136,7 @@
           <button type="button" class="filter-pill order-filter-pill" data-filter="dispatched">Dispatched</button>
           <button type="button" class="filter-pill order-filter-pill" data-filter="delivered">Delivered</button>
           <button type="button" class="filter-pill order-filter-pill" data-filter="cod">💵 COD</button>
-          <button type="button" class="filter-pill order-filter-pill" data-filter="online">💬 WhatsApp Pay</button>
+          <button type="button" class="filter-pill order-filter-pill" data-filter="online">💳 Online Paid / UPI</button>
           <button type="button" class="filter-pill order-filter-pill" data-filter="unverified">⏳ Unverified Payment</button>
         </div>
 
@@ -254,12 +254,12 @@
           <p class="settings-desc">Live status of zero-cost serverless infrastructure.</p>
 
           <div style="display: flex; flex-direction: column; gap: 14px; margin-top: 14px;">
-            <div style="display: flex; justify-content: space-between; align-items: center; padding: 10px 14px; background: #f8fafc; border-radius: 8px; border: 1px solid #e2e8f0; gap: 10px;">
+            <div id="gatewayHealthCard" style="display: flex; justify-content: space-between; align-items: center; padding: 10px 14px; background: #f8fafc; border-radius: 8px; border: 1px solid #e2e8f0; gap: 10px;">
               <div style="min-width: 0;">
-                <strong style="font-size: 0.85rem; color: #0f172a;">WhatsApp Pay &amp; Order (+91 94471 23450)</strong>
-                <div style="font-size: 0.72rem; color: #64748b; word-break: break-all;">Official Keerthi Bakery WhatsApp • Direct Order &amp; Payment Sync</div>
+                <strong id="gatewayHealthTitle" style="font-size: 0.85rem; color: #0f172a;">Razorpay Payment Gateway</strong>
+                <div id="gatewayHealthDesc" style="font-size: 0.72rem; color: #64748b; word-break: break-all;">Checking Vercel Key ID &amp; Secret status...</div>
               </div>
-              <span style="background: #dcfce7; color: #15803d; font-size: 0.72rem; font-weight: 800; padding: 3px 8px; border-radius: 999px; flex-shrink: 0;">Active</span>
+              <span id="gatewayHealthBadge" style="background: #fef3c7; color: #92400e; font-size: 0.72rem; font-weight: 800; padding: 3px 8px; border-radius: 999px; flex-shrink: 0;">Checking</span>
             </div>
 
             <div style="display: flex; justify-content: space-between; align-items: center; padding: 10px 14px; background: #f8fafc; border-radius: 8px; border: 1px solid #e2e8f0;">

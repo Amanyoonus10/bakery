@@ -116,6 +116,7 @@ async function verifyAndLogin(enteredPin, isManual = true) {
 function startAdminSession() {
   loadLiveOrders();
   loadLiveInventory();
+  loadGatewayHealth();
 
   // Setup auto-refresh every 25 seconds for orders
   if (refreshInterval) clearInterval(refreshInterval);
@@ -124,6 +125,36 @@ function startAdminSession() {
       loadLiveOrders(false);
     }
   }, 25000);
+}
+
+async function loadGatewayHealth() {
+  const titleEl = document.getElementById("gatewayHealthTitle");
+  const descEl = document.getElementById("gatewayHealthDesc");
+  const badgeEl = document.getElementById("gatewayHealthBadge");
+  if (!titleEl || !descEl || !badgeEl) return;
+
+  try {
+    const res = await fetch("/api/razorpay-order", { cache: "no-store" });
+    const data = await res.json();
+    if (data.paymentsEnabled) {
+      const isLive = data.mode === "live";
+      titleEl.textContent = isLive ? "Razorpay Payment Gateway (Live Mode)" : "Razorpay Payment Gateway (Test Mode)";
+      descEl.textContent = `Key ID: ${data.keyId || "Configured"} • Server Signature & Webhook Ready`;
+      badgeEl.textContent = isLive ? "Live" : "Test Mode";
+      badgeEl.style.background = isLive ? "#dcfce7" : "#fef3c7";
+      badgeEl.style.color = isLive ? "#15803d" : "#92400e";
+    } else {
+      titleEl.textContent = "Razorpay Payment Gateway (Paused)";
+      descEl.textContent = data.reason === "force_paused"
+        ? "Paused via PAYMENTS_BLOCKED=true in Vercel Env Vars"
+        : "Set RAZORPAY_KEY_ID & RAZORPAY_KEY_SECRET in Vercel Env Vars to unlock checkout";
+      badgeEl.textContent = "Paused";
+      badgeEl.style.background = "#fee2e2";
+      badgeEl.style.color = "#991b1b";
+    }
+  } catch {
+    descEl.textContent = "Unable to check Razorpay gateway configuration";
+  }
 }
 
 // ── Orders Board Management ──
@@ -229,12 +260,11 @@ function renderOrders() {
     const trackingMsg = order.trackingId 
       ? `\n📮 *Speed Post Tracking ID:* ${order.trackingId}\n🔍 *Track Consignment:* https://www.indiapost.gov.in/_layouts/15/dpt.cept.tracking/trackconsignment.aspx` 
       : "";
-    const isUpi = String(order.paymentMethod).toUpperCase().includes("UPI");
+    const isRazorpay = String(order.paymentMethod).toUpperCase().includes("RAZORPAY") || String(order.razorpayOrderId || "").startsWith("order_") || String(order.paymentId || "").startsWith("pay_");
     const expectedAmt = Number(order.expectedTotal ?? order.total ?? 0);
     const verifiedAmt = order.verifiedAmount !== null && order.verifiedAmount !== undefined ? Number(order.verifiedAmount) : null;
     const isPaymentVerified = !isCod && order.paymentStatus === "Verified";
     const isPaymentMismatch = !isCod && (order.paymentStatus === "Mismatch" || (verifiedAmt !== null && verifiedAmt < expectedAmt));
-    const isPendingUpi = !isCod && !isPaymentVerified && !isPaymentMismatch;
     const shortfall = isPaymentMismatch && verifiedAmt !== null ? Math.max(0, expectedAmt - verifiedAmt) : 0;
 
     const paymentBadgeClass = isCod
@@ -246,12 +276,12 @@ function renderOrders() {
         ? `✓ Paid (₹${(verifiedAmt ?? expectedAmt).toLocaleString("en-IN")})`
         : (isPaymentMismatch
           ? `⚠️ Short Payment (${verifiedAmt !== null ? `₹${verifiedAmt}` : "Mismatch"})`
-          : (order.paymentId ? "⏳ Verify UTR" : "💬 WhatsApp Pay (Verify)")));
+          : (order.paymentId ? "⏳ Verify UTR" : "💬 Unverified Online")));
 
     const waText = encodeURIComponent(
       isPaymentMismatch
-        ? `Hello ${order.customerName},\nRegarding your Keerthi Bakery order *${order.id}* (Total: ₹${expectedAmt}):\nWe received *₹${verifiedAmt ?? 0}* instead of *₹${expectedAmt}*.\nPlease pay the remaining *₹${shortfall || expectedAmt}* on WhatsApp so we can pack and dispatch your snacks!`
-        : `Hello ${order.customerName},\nThis is Keerthi Bakery regarding your order *${order.id}*.\nStatus: ${order.status}${order.status === "Dispatched" ? " (Dispatched via India Post Speed Post)" : ""}${trackingMsg}\nTotal: ₹${order.total} (${isCod ? 'Payable upon delivery' : 'WhatsApp Pay'})\nFresh snacks from our Kadavathur facility will reach you soon!`
+        ? `Hello ${order.customerName},\nRegarding your Keerthi Bakery order *${order.id}* (Total: ₹${expectedAmt}):\nWe received *₹${verifiedAmt ?? 0}* instead of *₹${expectedAmt}*.\nPlease pay the remaining *₹${shortfall || expectedAmt}* so we can pack and dispatch your snacks!`
+        : `Hello ${order.customerName},\nThis is Keerthi Bakery regarding your order *${order.id}*.\nStatus: ${order.status}${order.status === "Dispatched" ? " (Dispatched via India Post Speed Post)" : ""}${trackingMsg}\nTotal: ₹${order.total} (${isCod ? 'Payable upon delivery' : (isPaymentVerified ? 'Paid Online' : 'Pending Payment')})\nFresh snacks from our Kadavathur facility will reach you soon!`
     );
 
     return `
@@ -286,7 +316,8 @@ function renderOrders() {
               <strong>Phone:</strong> ${order.phone}<br>
               <strong>Address:</strong> ${order.address ? order.address + ', ' : ''}${order.city}${order.pincode ? ' - ' + order.pincode : ''}
               ${order.email ? `<br><strong>Email:</strong> ${order.email}` : ''}
-              ${order.paymentId ? `<br><strong>UTR / Txn ID:</strong> <code style="font-size:11px; font-weight:700; color:#166534; background:#dcfce7; padding:1px 6px; border-radius:4px;">${order.paymentId}</code>` : ''}
+              ${order.paymentId ? `<br><strong>${isRazorpay ? "Razorpay Payment ID" : "UTR / Txn ID"}:</strong> <code style="font-size:11px; font-weight:700; color:#166534; background:#dcfce7; padding:1px 6px; border-radius:4px;">${order.paymentId}</code>` : ''}
+              ${order.razorpayOrderId ? `<br><strong>Razorpay Order:</strong> <code style="font-size:11px; font-weight:700; color:#1e40af; background:#dbeafe; padding:1px 6px; border-radius:4px;">${order.razorpayOrderId}</code>` : ''}
               ${order.trackingId ? `<br><strong>Speed Post ID:</strong> <code style="font-size:11px; font-weight:800; color:#0f172a; background:#e0f2fe; padding:2px 6px; border-radius:4px; border:1px solid #bae6fd;">${order.trackingId}</code>` : ''}
             </div>
           </div>
@@ -322,30 +353,40 @@ function renderOrders() {
               </div>
             </div>
 
-            ${!isCod ? `
-              <!-- Cross-Verify Payment Amount Received on WhatsApp -->
+            ${!isCod ? (isRazorpay && isPaymentVerified ? `
+              <div class="payment-verify-box verified">
+                <div class="payment-verify-header">
+                  <span>⚡ Razorpay Auto-Verified</span>
+                  <strong>✓ Paid ₹${(verifiedAmt ?? expectedAmt).toLocaleString('en-IN')}</strong>
+                </div>
+                <div class="payment-verify-sub">
+                  Method: <strong>${(order.paymentChannel || "Online").toUpperCase()}</strong> • ID: <code>${order.paymentId || "—"}</code>
+                </div>
+              </div>
+            ` : `
+              <!-- Manual Cross-Verify Payment Amount Received -->
               <div class="payment-verify-box ${isPaymentVerified ? 'verified' : (isPaymentMismatch ? 'mismatch' : 'pending')}">
                 <div class="payment-verify-header">
-                  <span>💬 Cross-Verify WhatsApp Payment</span>
+                  <span>💬 Cross-Verify Online Payment</span>
                   <strong>${isPaymentVerified ? `✓ Matched ₹${(verifiedAmt ?? expectedAmt).toLocaleString('en-IN')}` : (isPaymentMismatch ? `⚠️ Short ₹${shortfall.toLocaleString('en-IN')}` : `Check ₹${expectedAmt.toLocaleString('en-IN')}`)}</strong>
                 </div>
                 <div class="payment-verify-sub">
                   Expected: <strong>₹${expectedAmt.toLocaleString('en-IN')}</strong>
-                  ${order.paymentId ? ` • UTR: <code>${order.paymentId}</code>` : ''}
+                  ${order.paymentId ? ` • Ref: <code>${order.paymentId}</code>` : ''}
                 </div>
                 <div class="payment-verify-controls">
                   <input type="number" class="verify-amount-input" data-order-id="${order.id}" min="0" step="1"
                          value="${verifiedAmt !== null ? verifiedAmt : expectedAmt}"
-                         title="Actual rupee amount credited in Yono SBI">
+                         title="Actual rupee amount credited">
                   <button type="button" class="btn-verify-upi" data-order-id="${order.id}" data-expected="${expectedAmt}">
                     ✓ Verify
                   </button>
-                  <button type="button" class="btn-mismatch-upi" data-order-id="${order.id}" data-expected="${expectedAmt}" title="Mark short / ₹1 payment">
+                  <button type="button" class="btn-mismatch-upi" data-order-id="${order.id}" data-expected="${expectedAmt}" title="Mark short / mismatch payment">
                     ⚠ Mismatch
                   </button>
                 </div>
               </div>
-            ` : ''}
+            `) : ''}
           </div>
 
           <!-- Column 3: Change Status -->

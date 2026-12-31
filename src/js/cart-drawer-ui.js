@@ -1,5 +1,5 @@
 import { cart } from "./cart.js";
-import { PAYMENTS_BLOCKED, WHATSAPP_PAYMENT_CONFIG, buildWhatsAppEnquiryUrl } from "./checkout-modal.js";
+import { isPaymentsBlocked, WHATSAPP_PAYMENT_CONFIG, buildWhatsAppEnquiryUrl } from "./checkout-modal.js";
 
 export function initCartDrawerUI(showToast) {
   const drawer = document.getElementById("cart-drawer");
@@ -217,7 +217,7 @@ export function initCartDrawerUI(showToast) {
           </div>
         </div>
 
-        ${PAYMENTS_BLOCKED ? `
+        ${isPaymentsBlocked() ? `
           <div class="drawer-payments-paused-box" style="background:#fffbeb; border:1px solid rgba(217,119,6,0.35); border-left:4px solid #d97706; border-radius:10px; padding:10px 12px; margin-bottom:10px; text-align:left; font-size:0.8rem; color:#78350f; line-height:1.45;">
             <div style="font-weight:800; color:#92400e; margin-bottom:2px;">🔒 Online payments are temporarily paused</div>
             <div>Checkout is blocked for now. <a href="${buildWhatsAppEnquiryUrl()}" target="_blank" rel="noopener" style="color:#15803d; font-weight:800; text-decoration:underline;">Contact WhatsApp (${WHATSAPP_PAYMENT_CONFIG.displayPhone})</a></div>
@@ -238,7 +238,7 @@ export function initCartDrawerUI(showToast) {
           </button>
 
           <div class="drawer-trust-icons" style="margin-top: 10px; display: flex; align-items: center; justify-content: center; gap: 10px; font-size: 0.78rem; color: #64748b;">
-            <span><i class="ri-shield-check-fill"></i> WhatsApp Pay (${WHATSAPP_PAYMENT_CONFIG.displayPhone}) • Cash on Delivery (COD)</span>
+            <span><i class="ri-shield-check-fill"></i> Razorpay (UPI / Cards / Netbanking) • Cash on Delivery (COD)</span>
           </div>
         `}
       `;
@@ -326,7 +326,7 @@ export function initCartDrawerUI(showToast) {
     const checkoutBtn = drawerFooter.querySelector("#drawer-checkout-btn");
     if (checkoutBtn) {
       checkoutBtn.onclick = () => {
-        if (PAYMENTS_BLOCKED) {
+        if (isPaymentsBlocked()) {
           showToast(`Online payments are temporarily paused. Contact WhatsApp ${WHATSAPP_PAYMENT_CONFIG.displayPhone}.`);
           return;
         }
@@ -341,7 +341,8 @@ export function initCartDrawerUI(showToast) {
     }
   }
 
-  // Listen to cart state change
+  // Listen to cart state and payment readiness changes
   window.addEventListener("cart:updated", renderDrawer);
+  window.addEventListener("payments:config", renderDrawer);
   renderDrawer();
 }

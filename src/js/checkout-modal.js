@@ -1,13 +1,107 @@
 import { cart } from "./cart.js";
 import confetti from "canvas-confetti";
 
-export const PAYMENTS_BLOCKED = true;
-
 export const WHATSAPP_PAYMENT_CONFIG = {
   whatsappNumber: "919447123450",
   displayPhone: "+91 94471 23450",
   businessName: "Keerthi Bakery (Pee Kay Group)"
 };
+
+let paymentRuntimeConfig = {
+  loaded: false,
+  paymentsEnabled: false,
+  paymentsBlocked: true,
+  keyId: null,
+  mode: "unconfigured",
+  reason: "keys_not_configured"
+};
+
+let configFetchPromise = null;
+let razorpayScriptPromise = null;
+
+export function getPaymentConfig() {
+  return { ...paymentRuntimeConfig };
+}
+
+export function isPaymentsBlocked() {
+  return !paymentRuntimeConfig.paymentsEnabled;
+}
+
+export async function loadPaymentConfig(force = false) {
+  if (!force && paymentRuntimeConfig.loaded) {
+    return getPaymentConfig();
+  }
+  if (!force && configFetchPromise) {
+    return configFetchPromise;
+  }
+
+  configFetchPromise = (async () => {
+    try {
+      const res = await fetch("/api/razorpay-order", { cache: "no-store" });
+      if (res.ok) {
+        const data = await res.json();
+        paymentRuntimeConfig = {
+          loaded: true,
+          paymentsEnabled: Boolean(data.paymentsEnabled),
+          paymentsBlocked: !data.paymentsEnabled,
+          keyId: data.keyId || null,
+          mode: data.mode || "unconfigured",
+          reason: data.reason || (data.paymentsEnabled ? "ready" : "keys_not_configured")
+        };
+      } else {
+        paymentRuntimeConfig = {
+          loaded: true,
+          paymentsEnabled: false,
+          paymentsBlocked: true,
+          keyId: null,
+          mode: "unconfigured",
+          reason: "unavailable"
+        };
+      }
+    } catch {
+      paymentRuntimeConfig = {
+        loaded: true,
+        paymentsEnabled: false,
+        paymentsBlocked: true,
+        keyId: null,
+        mode: "unconfigured",
+        reason: "network_error"
+      };
+    } finally {
+      configFetchPromise = null;
+    }
+
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new CustomEvent("payments:config", { detail: getPaymentConfig() }));
+    }
+    return getPaymentConfig();
+  })();
+
+  return configFetchPromise;
+}
+
+function loadRazorpayScript() {
+  if (typeof window !== "undefined" && window.Razorpay) {
+    return Promise.resolve(true);
+  }
+  if (razorpayScriptPromise) {
+    return razorpayScriptPromise;
+  }
+
+  razorpayScriptPromise = new Promise((resolve) => {
+    const script = document.createElement("script");
+    script.src = "https://checkout.razorpay.com/v1/checkout.js";
+    script.async = true;
+    script.onload = () => resolve(true);
+    script.onerror = () => {
+      razorpayScriptPromise = null;
+      resolve(false);
+    };
+    document.head.appendChild(script);
+  });
+
+  return razorpayScriptPromise;
+}
 
 export function buildWhatsAppEnquiryUrl() {
   const text = "Hello Keerthi Bakery, I would like to enquire about products while online payments are paused.";
@@ -28,9 +122,10 @@ function buildWhatsAppOrderMessage({
   couponCode,
   deliveryFee,
   total,
-  isCod
+  isCod,
+  paymentId
 }) {
-  const itemLines = items.map((i) => {
+  const itemLines = (items || []).map((i) => {
     const unit = Number(i.unitPrice ?? i.price ?? 0);
     const qty = Number(i.quantity || 1);
     const lineTotal = unit * qty;
@@ -42,7 +137,7 @@ function buildWhatsAppOrderMessage({
     "",
     isCod
       ? `I placed Cash on Delivery order *${orderId}* on www.keerthibakery.com.`
-      : `I placed order *${orderId}* on www.keerthibakery.com and would like to *pay ₹${Number(total).toLocaleString("en-IN")} via WhatsApp*!`,
+      : `I completed Razorpay payment for order *${orderId}* on www.keerthibakery.com!`,
     "",
     "*Customer Details:*",
     `• Name: ${customerName}`,
@@ -58,9 +153,9 @@ function buildWhatsAppOrderMessage({
     `• Items Subtotal: ₹${Number(subtotal).toLocaleString("en-IN")}`,
     ...(discount > 0 ? [`• Discount (${couponCode || "Promo"}): -₹${Number(discount).toLocaleString("en-IN")}`] : []),
     `• Delivery Fee: ${deliveryFee === 0 ? "FREE" : `₹${Number(deliveryFee).toLocaleString("en-IN")}`}`,
-    `• *Total ${isCod ? "Payable (COD)" : "to Pay via WhatsApp"}:* ₹${Number(total).toLocaleString("en-IN")}`,
-    `• *Payment Method:* ${isCod ? "Cash on Delivery (COD)" : "WhatsApp Pay"}`,
-    ...(!isCod ? ["", `Please accept/confirm my WhatsApp payment of *₹${Number(total).toLocaleString("en-IN")}* for Order *${orderId}*.`] : [])
+    `• *Total ${isCod ? "Payable (COD)" : "Paid"}:* ₹${Number(total).toLocaleString("en-IN")}`,
+    `• *Payment Method:* ${isCod ? "Cash on Delivery (COD)" : "Razorpay Verified Online Payment"}`,
+    ...(paymentId ? [`• *Razorpay Payment ID:* ${paymentId}`] : [])
   ];
 
   return lines.join("\n");
@@ -71,6 +166,62 @@ function buildWhatsAppUrl(orderData) {
   return `https://wa.me/${WHATSAPP_PAYMENT_CONFIG.whatsappNumber}?text=${encodeURIComponent(text)}`;
 }
 
+function renderSummarySidebar(summary, title) {
+  const hasItems = summary.items && summary.items.length > 0;
+  return `
+    <div class="checkout-summary-col">
+      ${hasItems ? `
+        <h4 class="summary-heading">${title} (${summary.count} item${summary.count === 1 ? "" : "s"})</h4>
+        <div class="checkout-summary-items">
+          ${summary.items.map(item => `
+            <div class="summary-mini-item">
+              <div class="mini-thumb-wrap">
+                <img src="${item.image || '/images/keerthi_pouch_cutout.png'}" alt="${item.name}" class="mini-thumb" onerror="this.src='/images/keerthi_pouch_cutout.png'">
+                <span class="mini-qty">${item.quantity}</span>
+              </div>
+              <div class="mini-info">
+                <div class="mini-title">${item.name}</div>
+                <div class="mini-sub">${item.weight || '500g Pack'} • Pure Coconut Oil 🥥</div>
+              </div>
+              <div class="mini-price">₹${(item.unitPrice * item.quantity).toLocaleString('en-IN')}</div>
+            </div>
+          `).join('')}
+        </div>
+        <div class="checkout-bill-card">
+          <h5 style="font-size:0.92rem; font-weight:800; color:#2c1810; margin:0 0 10px 0; display:flex; align-items:center; gap:6px;">
+            <span>📋</span> Bill Details
+          </h5>
+          <div class="bill-row">
+            <span>Subtotal</span>
+            <span>₹${summary.subtotal.toLocaleString('en-IN')}</span>
+          </div>
+          ${summary.discount > 0 ? `
+            <div class="bill-row bill-discount">
+              <span>Discount (${summary.appliedCoupon?.code})</span>
+              <span>-₹${summary.discount.toLocaleString('en-IN')}</span>
+            </div>
+          ` : ''}
+          <div class="bill-row">
+            <span>Delivery Fee</span>
+            <span>${summary.deliveryFee === 0 ? '<strong style="color:#0f3822">FREE</strong>' : `₹${summary.deliveryFee}`}</span>
+          </div>
+          <div class="bill-row bill-grand-total">
+            <span>Total Payable</span>
+            <span class="grand-amount">₹${summary.grandTotal.toLocaleString('en-IN')}</span>
+          </div>
+        </div>
+      ` : `
+        <h4 class="summary-heading">Store Notice</h4>
+      `}
+
+      <div class="bakery-assurance-card">
+        <div class="assurance-title">🥥 Keerthi Real Taste, Real Quality Promise</div>
+        <p>Every snack pack is prepared in 100% pure cold-pressed coconut oil and sealed immediately for maximum crunch and natural aroma by Pee Kay master bakers.</p>
+      </div>
+    </div>
+  `;
+}
+
 export function initCheckoutModal(showToast) {
   const modal = document.getElementById("checkout-modal");
   if (!modal) return;
@@ -78,31 +229,68 @@ export function initCheckoutModal(showToast) {
   const modalContent = modal.querySelector(".checkout-modal-content");
   const closeBtn = modal.querySelector(".checkout-modal-close");
   const backdrop = modal.querySelector(".checkout-modal-backdrop");
+  let isClosingLocked = false;
 
-  function openCheckout() {
+  // Fetch live Razorpay readiness status once in background
+  loadPaymentConfig();
+
+  function setClosingLock(locked) {
+    isClosingLocked = Boolean(locked);
+    if (closeBtn) {
+      closeBtn.disabled = isClosingLocked;
+      closeBtn.classList.toggle("is-locked-close", isClosingLocked);
+    }
+  }
+
+  function closeCheckout() {
+    if (isClosingLocked) return;
+    modal.classList.remove("active");
+    document.body.classList.remove("modal-open");
+  }
+
+  async function openCheckout() {
+    modal.classList.add("active");
+    document.body.classList.add("modal-open");
+
+    if (!paymentRuntimeConfig.loaded) {
+      modalContent.innerHTML = `
+        <div style="padding: 64px 24px; text-align: center; color: #4a3b30;">
+          <div style="font-size: 1.8rem; margin-bottom: 10px;">⏳</div>
+          <div style="font-weight: 800; font-size: 1rem;">Checking secure payment availability...</div>
+        </div>
+      `;
+      await loadPaymentConfig();
+    }
+
     const summary = cart.getSummary();
-    if (PAYMENTS_BLOCKED) {
+    if (isPaymentsBlocked()) {
       renderCheckoutBlocked(summary);
-      modal.classList.add("active");
-      document.body.classList.add("modal-open");
       return;
     }
+
     if (summary.items.length === 0) {
+      closeCheckout();
       showToast("Your cart is empty! Add delicious snacks and bakery items first.");
       return;
     }
+
     renderCheckoutSteps();
-    modal.classList.add("active");
-    document.body.classList.add("modal-open");
   }
+
+  window.addEventListener("checkout:open", openCheckout);
+  window.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && modal.classList.contains("active")) {
+      closeCheckout();
+    }
+  });
+  if (closeBtn) closeBtn.onclick = closeCheckout;
+  if (backdrop) backdrop.onclick = closeCheckout;
 
   function renderCheckoutBlocked(summary) {
     const waEnquiryUrl = buildWhatsAppEnquiryUrl();
-    const hasItems = summary.items && summary.items.length > 0;
 
     modalContent.innerHTML = `
       <div class="checkout-layout">
-        <!-- Left: Payments Temporarily Paused Notice -->
         <div class="checkout-form-col">
           <div class="checkout-brand-header">
             <img src="/images/keerthi_logo_clean_hq.webp" onerror="this.onerror=null;this.src='/images/keerthi_logo_clean_hq.png'" alt="Keerthi Bakery - Pee Kay Group" class="checkout-logo">
@@ -129,7 +317,7 @@ export function initCheckoutModal(showToast) {
             <div class="payment-options-grid" aria-disabled="true" style="pointer-events:none;">
               <div class="payment-option" style="background:#f8fafc; cursor:not-allowed;">
                 <div class="payment-meta">
-                  <div class="payment-name">💬 Pay via WhatsApp (${WHATSAPP_PAYMENT_CONFIG.displayPhone})</div>
+                  <div class="payment-name">⚡ Online Payment (Razorpay UPI / Cards / Netbanking)</div>
                   <div class="payment-desc">Temporarily paused</div>
                 </div>
                 <span class="pay-tag" style="background:#fee2e2; color:#991b1b; font-weight:800;">Blocked</span>
@@ -157,44 +345,7 @@ export function initCheckoutModal(showToast) {
           </div>
         </div>
 
-        <!-- Right: Summary Sidebar -->
-        <div class="checkout-summary-col">
-          ${hasItems ? `
-            <h4 class="summary-heading">Saved Bag (${summary.count} item${summary.count === 1 ? '' : 's'})</h4>
-            <div class="checkout-summary-items">
-              ${summary.items.map(item => `
-                <div class="summary-mini-item">
-                  <div class="mini-thumb-wrap">
-                    <img src="${item.image || '/images/keerthi_pouch_cutout.png'}" alt="${item.name}" class="mini-thumb" onerror="this.src='/images/keerthi_pouch_cutout.png'">
-                    <span class="mini-qty">${item.quantity}</span>
-                  </div>
-                  <div class="mini-info">
-                    <div class="mini-title">${item.name}</div>
-                    <div class="mini-sub">${item.weight || '500g Pack'} • Pure Coconut Oil 🥥</div>
-                  </div>
-                  <div class="mini-price">₹${(item.unitPrice * item.quantity).toLocaleString('en-IN')}</div>
-                </div>
-              `).join('')}
-            </div>
-            <div class="checkout-bill-card">
-              <div class="bill-row">
-                <span>Items Subtotal</span>
-                <span>₹${summary.subtotal.toLocaleString('en-IN')}</span>
-              </div>
-              <div class="bill-row bill-grand-total">
-                <span>Estimated Total</span>
-                <span class="grand-amount">₹${summary.grandTotal.toLocaleString('en-IN')}</span>
-              </div>
-            </div>
-          ` : `
-            <h4 class="summary-heading">Store Notice</h4>
-          `}
-
-          <div class="bakery-assurance-card">
-            <div class="assurance-title">🥥 Keerthi Real Taste, Real Quality Promise</div>
-            <p>Need product pricing, bulk gift enquiries, or store pickup details? Message our Kadavathur team directly on WhatsApp at <strong>${WHATSAPP_PAYMENT_CONFIG.displayPhone}</strong>.</p>
-          </div>
-        </div>
+        ${renderSummarySidebar(summary, "Saved Bag")}
       </div>
     `;
 
@@ -204,34 +355,20 @@ export function initCheckoutModal(showToast) {
     }
   }
 
-  function closeCheckout() {
-    modal.classList.remove("active");
-    document.body.classList.remove("modal-open");
-  }
-
-  window.addEventListener("checkout:open", openCheckout);
-  window.addEventListener("keydown", (e) => {
-    if (e.key === "Escape" && modal.classList.contains("active")) {
-      closeCheckout();
-    }
-  });
-  if (closeBtn) closeBtn.onclick = closeCheckout;
-  if (backdrop) backdrop.onclick = closeCheckout;
-
   function renderCheckoutSteps() {
-    if (PAYMENTS_BLOCKED) {
+    if (isPaymentsBlocked()) {
       renderCheckoutBlocked(cart.getSummary());
       return;
     }
+
     const summary = cart.getSummary();
-    const pendingWaOrderId = "KB-WA-" + Math.floor(100000 + Math.random() * 900000);
+    const isTestMode = paymentRuntimeConfig.mode === "test";
 
     modalContent.innerHTML = `
       <div class="checkout-layout">
-        <!-- Left: Form -->
         <div class="checkout-form-col">
           <div class="checkout-brand-header">
-            <img src="/images/keerthi_logo_clean_hq.png" alt="Keerthi Bakery - Pee Kay Group" class="checkout-logo">
+            <img src="/images/keerthi_logo_clean_hq.webp" onerror="this.onerror=null;this.src='/images/keerthi_logo_clean_hq.png'" alt="Keerthi Bakery - Pee Kay Group" class="checkout-logo">
             <div class="checkout-badge">Express Checkout</div>
           </div>
 
@@ -305,37 +442,29 @@ export function initCheckoutModal(showToast) {
 
               <div class="payment-options-grid" id="payment-options-wrapper" aria-disabled="true">
                 <label class="payment-option selected">
-                  <input type="radio" name="payment_method" value="whatsapp" checked disabled>
+                  <input type="radio" name="payment_method" value="razorpay" checked disabled>
                   <div class="payment-meta">
-                    <div class="payment-name">💬 Pay via WhatsApp (${WHATSAPP_PAYMENT_CONFIG.displayPhone})</div>
-                    <div class="payment-desc">Send all order details to our WhatsApp account &amp; pay ₹${summary.grandTotal.toLocaleString('en-IN')} directly on WhatsApp</div>
+                    <div class="payment-name">⚡ Pay Online via Razorpay (UPI • Cards • Netbanking)</div>
+                    <div class="payment-desc">Instant exact-amount checkout via GPay, PhonePe, Paytm, Cards &amp; Netbanking</div>
                   </div>
-                  <span class="pay-tag" style="background:#dcfce7; color:#166534; font-weight:800;">Recommended</span>
+                  <span class="pay-tag" style="background:#dcfce7; color:#166534; font-weight:800;">${isTestMode ? "Test Mode" : "Recommended"}</span>
                 </label>
 
-                <!-- Clean WhatsApp Pay Info Panel -->
-                <div class="sbi-upi-panel active" id="whatsapp-pay-panel">
+                <div class="sbi-upi-panel active" id="razorpay-info-panel">
                   <div class="sbi-merchant-header">
                     <div class="sbi-merchant-badges">
-                      <span class="sbi-brand-chip">WhatsApp Pay &amp; Order</span>
-                      <span class="sbi-bharatqr-chip">${WHATSAPP_PAYMENT_CONFIG.displayPhone}</span>
+                      <span class="sbi-brand-chip" style="background: linear-gradient(135deg, #1d4ed8 0%, #1e40af 100%);">Razorpay Secure</span>
+                      <span class="sbi-bharatqr-chip">UPI • Cards • Netbanking</span>
                     </div>
-                    <span class="sbi-verified-chip">✓ Official Account</span>
+                    <span class="sbi-verified-chip">✓ Amount Locked</span>
                   </div>
 
                   <div class="sbi-amount-banner">
                     <div>
-                      <span>Amount to Pay on WhatsApp:</span>
-                      <div class="sbi-order-ref-sub">Order Ref: <code>${pendingWaOrderId}</code></div>
+                      <span>Exact Amount Locked for Payment:</span>
+                      <div class="sbi-order-ref-sub">256-bit Encrypted • Verified automatically upon completion</div>
                     </div>
                     <strong>₹${summary.grandTotal.toLocaleString('en-IN')}</strong>
-                  </div>
-
-                  <div class="sbi-step-note">
-                    <span class="sbi-step-icon">💬</span>
-                    <div>
-                      Tap <strong>"Send Order &amp; Pay on WhatsApp"</strong> below — your full item list, delivery address, and <strong>₹${summary.grandTotal.toLocaleString('en-IN')}</strong> bill will open in our WhatsApp chat (<strong>${WHATSAPP_PAYMENT_CONFIG.displayPhone}</strong>) so you can complete payment directly there.
-                    </div>
                   </div>
                 </div>
 
@@ -381,62 +510,14 @@ export function initCheckoutModal(showToast) {
           </form>
         </div>
 
-        <!-- Right: Order Summary Sidebar -->
-        <div class="checkout-summary-col">
-          <h4 class="summary-heading">Order Summary (${summary.count} item${summary.count === 1 ? '' : 's'})</h4>
-
-          <div class="checkout-summary-items">
-            ${summary.items.map(item => `
-              <div class="summary-mini-item">
-                <div class="mini-thumb-wrap">
-                  <img src="${item.image || '/images/keerthi_pouch_cutout.png'}" alt="${item.name}" class="mini-thumb" onerror="this.src='/images/keerthi_pouch_cutout.png'">
-                  <span class="mini-qty">${item.quantity}</span>
-                </div>
-                <div class="mini-info">
-                  <div class="mini-title">${item.name}</div>
-                  <div class="mini-sub">${item.weight || '500g Pack'} • Pure Coconut Oil 🥥</div>
-                </div>
-                <div class="mini-price">₹${(item.unitPrice * item.quantity).toLocaleString('en-IN')}</div>
-              </div>
-            `).join('')}
-          </div>
-
-          <div class="checkout-bill-card">
-            <h5 style="font-size:0.92rem; font-weight:800; color:#2c1810; margin:0 0 10px 0; display:flex; align-items:center; gap:6px;">
-              <span>📋</span> Bill Details
-            </h5>
-            <div class="bill-row">
-              <span>Subtotal</span>
-              <span>₹${summary.subtotal.toLocaleString('en-IN')}</span>
-            </div>
-            ${summary.discount > 0 ? `
-              <div class="bill-row bill-discount">
-                <span>Discount (${summary.appliedCoupon?.code})</span>
-                <span>-₹${summary.discount.toLocaleString('en-IN')}</span>
-              </div>
-            ` : ''}
-            <div class="bill-row">
-              <span>Delivery Fee</span>
-              <span>${summary.deliveryFee === 0 ? '<strong style="color:#0f3822">FREE</strong>' : `₹${summary.deliveryFee}`}</span>
-            </div>
-            <div class="bill-row bill-grand-total">
-              <span>Total Payable</span>
-              <span class="grand-amount">₹${summary.grandTotal.toLocaleString('en-IN')}</span>
-            </div>
-          </div>
-
-          <div class="bakery-assurance-card">
-            <div class="assurance-title">🥥 Keerthi Real Taste, Real Quality Promise</div>
-            <p>Every snack pack is prepared in 100% pure cold-pressed coconut oil and sealed immediately for maximum crunch and natural aroma by Pee Kay master bakers.</p>
-          </div>
-        </div>
+        ${renderSummarySidebar(summary, "Order Summary")}
       </div>
     `;
 
-    bindCheckoutEvents(pendingWaOrderId);
+    bindCheckoutEvents();
   }
 
-  function bindCheckoutEvents(pendingWaOrderId) {
+  function bindCheckoutEvents() {
     const form = modalContent.querySelector("#checkout-form");
     if (!form) return;
 
@@ -457,10 +538,10 @@ export function initCheckoutModal(showToast) {
     const placeBtn = modalContent.querySelector("#place-order-btn");
     const btnText = placeBtn?.querySelector(".btn-text");
     const btnSpinner = placeBtn?.querySelector(".btn-spinner");
-    const waPanel = modalContent.querySelector("#whatsapp-pay-panel");
+    const rzpPanel = modalContent.querySelector("#razorpay-info-panel");
     const summary = cart.getSummary();
 
-    let selectedMethod = "whatsapp";
+    let selectedMethod = "razorpay";
 
     function getSelectedMethod() {
       const selectedRadio = form.querySelector("input[name='payment_method']:checked");
@@ -522,10 +603,10 @@ export function initCheckoutModal(showToast) {
       placeBtn.classList.remove("is-locked");
       placeBtn.style.setProperty("cursor", "pointer", "important");
 
-      if (method === "whatsapp") {
-        btnText.textContent = `💬 Send Order & Pay ₹${summary.grandTotal.toLocaleString('en-IN')} on WhatsApp`;
-        placeBtn.style.setProperty("background", "linear-gradient(135deg, #16a34a 0%, #15803d 100%)", "important");
-        placeBtn.style.setProperty("box-shadow", "0 8px 22px rgba(22, 163, 74, 0.38)", "important");
+      if (method === "razorpay") {
+        btnText.textContent = `⚡ Pay ₹${summary.grandTotal.toLocaleString('en-IN')} via Razorpay`;
+        placeBtn.style.setProperty("background", "linear-gradient(135deg, #1d4ed8 0%, #1e40af 100%)", "important");
+        placeBtn.style.setProperty("box-shadow", "0 8px 22px rgba(29, 78, 216, 0.38)", "important");
       } else {
         btnText.textContent = `📦 Confirm Cash on Delivery Order • ₹${summary.grandTotal.toLocaleString('en-IN')}`;
         placeBtn.style.setProperty("background", "linear-gradient(135deg, #8d191d 0%, #631013 100%)", "important");
@@ -534,10 +615,10 @@ export function initCheckoutModal(showToast) {
     }
 
     function syncPaymentPanelVisibility() {
-      const isWa = getSelectedMethod() === "whatsapp";
-      if (waPanel) {
-        waPanel.classList.toggle("active", isWa);
-        waPanel.style.display = isWa ? "block" : "none";
+      const isRzp = getSelectedMethod() === "razorpay";
+      if (rzpPanel) {
+        rzpPanel.classList.toggle("active", isRzp);
+        rzpPanel.style.display = isRzp ? "block" : "none";
       }
     }
 
@@ -574,9 +655,20 @@ export function initCheckoutModal(showToast) {
         missingListEl.textContent = `Required: ${state.missing.join(" • ")}`;
       }
 
+      if (unlocked) {
+        loadRazorpayScript();
+      }
+
       syncPaymentPanelVisibility();
       updatePayButtonState(unlocked);
       return state;
+    }
+
+    function resetSubmitButton() {
+      setClosingLock(false);
+      if (placeBtn) placeBtn.disabled = false;
+      if (btnSpinner) btnSpinner.style.display = "none";
+      updatePayButtonState(getValidationState().isValid);
     }
 
     [nameInput, phoneInput, emailInput, addressInput, citySelect, pincodeInput].forEach((el) => {
@@ -603,11 +695,10 @@ export function initCheckoutModal(showToast) {
       });
     }
 
-    // Payment method radio selection styling
-    modalContent.querySelectorAll(".payment-option").forEach(opt => {
+    modalContent.querySelectorAll(".payment-option").forEach((opt) => {
       opt.addEventListener("click", () => {
         if (!getValidationState().isValid) return;
-        modalContent.querySelectorAll(".payment-option").forEach(o => o.classList.remove("selected"));
+        modalContent.querySelectorAll(".payment-option").forEach((o) => o.classList.remove("selected"));
         opt.classList.add("selected");
         const radio = opt.querySelector("input[type='radio']");
         if (radio) {
@@ -640,162 +731,252 @@ export function initCheckoutModal(showToast) {
       const phone = phoneInput?.value.trim() || "";
       const email = emailInput?.value.trim() || "";
       const address = addressInput?.value.trim() || "";
-      const city = citySelect?.value || "Calicut";
+      const city = citySelect?.value || "Calicut (Kozhikode)";
       const pincode = pincodeInput?.value.trim() || "673001";
       const paymentMethod = getSelectedMethod();
+      const couponCode = summary.appliedCoupon?.code || null;
 
       if (placeBtn) placeBtn.disabled = true;
       if (btnSpinner) btnSpinner.style.display = "inline-block";
 
-      // Case 1: Pay via WhatsApp (Opens WhatsApp synchronously with complete order details)
-      if (paymentMethod === "whatsapp") {
-        if (btnText) btnText.textContent = "Opening WhatsApp with Order Details...";
-
-        const orderItems = [...summary.items];
-        const grandTotal = summary.grandTotal;
-        const couponCode = summary.appliedCoupon?.code || null;
-        const waUrl = buildWhatsAppUrl({
-          orderId: pendingWaOrderId,
-          customerName,
-          phone,
-          email,
-          address,
-          city,
-          pincode,
-          items: orderItems,
-          subtotal: summary.subtotal,
-          discount: summary.discount,
-          couponCode,
-          deliveryFee: summary.deliveryFee,
-          total: grandTotal,
-          isCod: false
-        });
+      // Case 1: Online Payment via Razorpay (Server Order + Cryptographic Signature Verification)
+      if (paymentMethod === "razorpay") {
+        if (btnText) btnText.textContent = "Creating Secure Razorpay Order...";
 
         try {
-          window.open(waUrl, "_blank", "noopener");
-        } catch (err) {}
+          const [orderRes, scriptLoaded] = await Promise.all([
+            fetch("/api/razorpay-order", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                customerName,
+                phone,
+                email,
+                address,
+                city,
+                pincode,
+                items: summary.items,
+                couponCode
+              })
+            }),
+            loadRazorpayScript()
+          ]);
 
-        cart.clear();
-        try {
-          confetti({ particleCount: 140, spread: 90, origin: { y: 0.6 } });
-        } catch (err) {}
+          const orderData = await orderRes.json().catch(() => ({}));
 
-        renderOrderSuccess(pendingWaOrderId, customerName, phone, city, grandTotal, orderItems, {
-          method: "WhatsApp Pay",
-          email,
-          address,
-          pincode,
-          subtotal: summary.subtotal,
-          deliveryFee: summary.deliveryFee,
-          discount: summary.discount,
-          couponCode,
-          waUrl
-        });
+          if (!orderRes.ok || !orderData.success) {
+            if (orderData.paymentsBlocked) {
+              await loadPaymentConfig(true);
+              renderCheckoutBlocked(cart.getSummary());
+              return;
+            }
+            resetSubmitButton();
+            showToast(orderData.error || "Unable to start Razorpay checkout. Please try again.");
+            return;
+          }
+
+          if (!scriptLoaded || typeof window.Razorpay === "undefined") {
+            resetSubmitButton();
+            showToast("Razorpay checkout could not load. Please disable blockers or choose Cash on Delivery (COD).");
+            return;
+          }
+
+          const options = {
+            key: orderData.keyId,
+            amount: orderData.amountPaise,
+            currency: orderData.currency || "INR",
+            order_id: orderData.orderId,
+            name: "Keerthi Bakery",
+            description: `Fresh Malabar Snacks (${summary.count} item${summary.count === 1 ? "" : "s"})`,
+            image: `${window.location.origin}/images/keerthi_logo_clean_hq.png`,
+            prefill: {
+              name: customerName,
+              email,
+              contact: phone
+            },
+            notes: {
+              receipt_id: orderData.receiptId,
+              shipping_address: `${address}, ${city} - ${pincode}`,
+              delivery_slot: summary.deliverySlot?.time || "India Post Speed Post"
+            },
+            theme: {
+              color: "#8d191d"
+            },
+            handler: async function (response) {
+              setClosingLock(true);
+              if (btnSpinner) btnSpinner.style.display = "inline-block";
+              if (btnText) btnText.textContent = "Verifying Payment with Server...";
+
+              try {
+                const verifyRes = await fetch("/api/razorpay-verify", {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({
+                    razorpay_order_id: response.razorpay_order_id,
+                    razorpay_payment_id: response.razorpay_payment_id,
+                    razorpay_signature: response.razorpay_signature,
+                    orderToken: orderData.orderToken,
+                    customerName,
+                    phone,
+                    email,
+                    address,
+                    city,
+                    pincode,
+                    items: summary.items,
+                    couponCode
+                  })
+                });
+
+                const verifyData = await verifyRes.json().catch(() => ({}));
+                setClosingLock(false);
+
+                if (!verifyRes.ok || !verifyData.success || !verifyData.order) {
+                  resetSubmitButton();
+                  showToast(
+                    `${verifyData.error || "Payment verification failed."} Reference: ${response.razorpay_payment_id}`
+                  );
+                  return;
+                }
+
+                const verifiedOrder = verifyData.order;
+                cart.clear();
+                try {
+                  confetti({ particleCount: 140, spread: 90, origin: { y: 0.6 } });
+                } catch {}
+
+                renderOrderSuccess(verifiedOrder, {
+                  method: verifiedOrder.paymentMethod || "Razorpay Online",
+                  paymentId: verifiedOrder.paymentId,
+                  razorpayOrderId: verifiedOrder.razorpayOrderId
+                });
+              } catch (verifyErr) {
+                console.error("Verify error:", verifyErr);
+                resetSubmitButton();
+                showToast(
+                  `Network error confirming payment (${response.razorpay_payment_id}). Check orders or contact ${WHATSAPP_PAYMENT_CONFIG.displayPhone}.`
+                );
+              }
+            },
+            modal: {
+              ondismiss: function () {
+                resetSubmitButton();
+              }
+            }
+          };
+
+          const rzp = new window.Razorpay(options);
+          rzp.on("payment.failed", (failureResp) => {
+            resetSubmitButton();
+            const desc = failureResp?.error?.description || "Payment was not completed.";
+            showToast(desc);
+          });
+          rzp.open();
+        } catch (err) {
+          console.error("Razorpay checkout initiation error:", err);
+          resetSubmitButton();
+          showToast("Network error starting Razorpay checkout. Please try again.");
+        }
         return;
       }
 
       // Case 2: Cash on Delivery (COD)
       if (btnText) btnText.textContent = "Placing Cash on Delivery Order...";
+      const codOrderId = "KB-COD-" + Math.floor(100000 + Math.random() * 900000);
 
-      setTimeout(() => {
-        const orderId = "KB-COD-" + Math.floor(100000 + Math.random() * 900000);
-        const orderItems = [...summary.items];
-        const grandTotal = summary.grandTotal;
-        const couponCode = summary.appliedCoupon?.code || null;
-        const waUrl = buildWhatsAppUrl({
-          orderId,
-          customerName,
-          phone,
-          email,
-          address,
-          city,
-          pincode,
-          items: orderItems,
-          subtotal: summary.subtotal,
-          discount: summary.discount,
-          couponCode,
-          deliveryFee: summary.deliveryFee,
-          total: grandTotal,
-          isCod: true
+      try {
+        const res = await fetch("/api/orders", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            id: codOrderId,
+            customerName,
+            phone,
+            email,
+            address,
+            city,
+            pincode,
+            items: summary.items,
+            total: summary.grandTotal,
+            subtotal: summary.subtotal,
+            deliveryFee: summary.deliveryFee,
+            couponCode,
+            paymentMethod: "Cash on Delivery (COD)"
+          })
         });
+
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.success || !data.order) {
+          if (data.paymentsBlocked) {
+            await loadPaymentConfig(true);
+            renderCheckoutBlocked(cart.getSummary());
+            return;
+          }
+          resetSubmitButton();
+          showToast(data.error || "Unable to place Cash on Delivery order.");
+          return;
+        }
+
         cart.clear();
         try {
           confetti({ particleCount: 120, spread: 80, origin: { y: 0.6 } });
-        } catch (err) {}
-        renderOrderSuccess(orderId, customerName, phone, city, grandTotal, orderItems, {
+        } catch {}
+
+        renderOrderSuccess(data.order, {
           method: "Cash on Delivery (COD)",
-          email,
-          address,
-          pincode,
-          subtotal: summary.subtotal,
-          deliveryFee: summary.deliveryFee,
-          discount: summary.discount,
-          couponCode,
-          waUrl
+          paymentId: null
         });
-      }, 550);
+      } catch (err) {
+        console.error("COD order error:", err);
+        resetSubmitButton();
+        showToast("Network error placing order. Please try again.");
+      }
     };
   }
 
-  function renderOrderSuccess(orderId, customerName, phone, city, total, items, paymentInfo = {}) {
-    if (PAYMENTS_BLOCKED) return;
-    const isCod = paymentInfo.method && paymentInfo.method.includes("COD");
-    const subtotalAmount = paymentInfo.subtotal ?? (total - (paymentInfo.deliveryFee || 0));
-    const deliveryFeeAmount = paymentInfo.deliveryFee || 0;
-    const waUrl = paymentInfo.waUrl || buildWhatsAppUrl({
+  function renderOrderSuccess(order, paymentInfo = {}) {
+    if (isPaymentsBlocked()) return;
+
+    const orderId = order.id;
+    const customerName = order.customerName;
+    const phone = order.phone;
+    const city = order.city || "Calicut";
+    const total = Number(order.total || 0);
+    const items = order.items || [];
+    const subtotalAmount = Number(order.subtotal ?? (total - (order.deliveryFee || 0)));
+    const deliveryFeeAmount = Number(order.deliveryFee || 0);
+    const discountAmount = Number(order.discount || 0);
+    const isCod = String(paymentInfo.method || order.paymentMethod || "").toUpperCase().includes("COD");
+    const paymentId = paymentInfo.paymentId || order.paymentId || null;
+
+    const waUrl = buildWhatsAppUrl({
       orderId,
       customerName,
       phone,
-      email: paymentInfo.email || "",
-      address: paymentInfo.address || "",
+      email: order.email || "",
+      address: order.address || "",
       city,
-      pincode: paymentInfo.pincode || "",
+      pincode: order.pincode || "",
       items,
       subtotal: subtotalAmount,
-      discount: paymentInfo.discount || 0,
-      couponCode: paymentInfo.couponCode || null,
+      discount: discountAmount,
+      couponCode: order.couponCode || null,
       deliveryFee: deliveryFeeAmount,
       total,
-      isCod
+      isCod,
+      paymentId
     });
-
-    // Persist new order into live Admin Dashboard via serverless API
-    try {
-      fetch("/api/orders", {
-        method: "POST",
-        keepalive: true,
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          id: orderId,
-          customerName,
-          phone,
-          email: paymentInfo.email || "",
-          address: paymentInfo.address || "",
-          city,
-          pincode: paymentInfo.pincode || "",
-          items,
-          total,
-          subtotal: subtotalAmount,
-          deliveryFee: deliveryFeeAmount,
-          couponCode: paymentInfo.couponCode || null,
-          declaredPaidAmount: 0,
-          paymentMethod: paymentInfo.method || (isCod ? "Cash on Delivery (COD)" : "WhatsApp Pay"),
-          paymentId: null
-        })
-      }).catch(e => console.warn("Orders API sync warning:", e));
-    } catch (e) {}
 
     modalContent.innerHTML = `
       <div class="order-success-card">
         <div class="success-icon-wrap">
           <span class="success-checkmark">✓</span>
         </div>
-        <div class="success-tag">Order Sent • Keerthi Bakery Kadavathur</div>
+        <div class="success-tag">Order Confirmed • Keerthi Bakery Kadavathur</div>
         <h2>Thank You, ${customerName}!</h2>
         <p class="success-subtitle">
           ${isCod
             ? `Your Cash on Delivery order has been placed and queued for packing at our Kadavathur facility for dispatch via <strong>India Post Speed Post</strong> to <strong>${city}</strong>.`
-            : `Your order details are ready for WhatsApp! If WhatsApp didn't open automatically, tap the green button below to send your order details and complete your <strong>₹${total.toLocaleString('en-IN')}</strong> payment on WhatsApp (<strong>${WHATSAPP_PAYMENT_CONFIG.displayPhone}</strong>).`}
+            : `Your payment of <strong>₹${total.toLocaleString('en-IN')}</strong> is verified via Razorpay! Your order is confirmed for packing at our Kadavathur facility and dispatch via <strong>India Post Speed Post</strong> to <strong>${city}</strong>.`}
         </p>
 
         <div class="order-id-pill" style="display: flex; flex-direction: column; gap: 4px; align-items: center;">
@@ -803,9 +984,9 @@ export function initCheckoutModal(showToast) {
             <span>Order Reference:</span>
             <strong>${orderId}</strong>
           </div>
-          ${!isCod ? `
+          ${!isCod && paymentId ? `
             <div style="font-size: 12px; color: #166534; font-weight: 700;">
-              💬 Pay via WhatsApp • ${WHATSAPP_PAYMENT_CONFIG.displayPhone}
+              ✓ Razorpay Payment Verified • ID: <code>${paymentId}</code>
             </div>
           ` : `
             <div style="font-size: 11px; color: #b45309; font-weight: 600;">
@@ -819,9 +1000,9 @@ export function initCheckoutModal(showToast) {
             <span class="timeline-dot">✓</span>
             <span class="timeline-text">Order Placed</span>
           </div>
-          <div class="timeline-step active">
-            <span class="timeline-dot">${isCod ? '🔥' : '💬'}</span>
-            <span class="timeline-text">${isCod ? 'Aroma-Seal Packing' : 'WhatsApp Payment'}</span>
+          <div class="timeline-step ${isCod ? 'active' : 'done'}">
+            <span class="timeline-dot">${isCod ? '🔥' : '✓'}</span>
+            <span class="timeline-text">${isCod ? 'Aroma-Seal Packing' : 'Payment Verified'}</span>
           </div>
           <div class="timeline-step">
             <span class="timeline-dot">📮</span>
@@ -840,7 +1021,6 @@ export function initCheckoutModal(showToast) {
           </ul>
         </div>
 
-        <!-- Bill Details Summary -->
         <div class="success-bill-box" style="background: #ffffff; border: 1px dashed rgba(141, 25, 29, 0.25); border-radius: 12px; padding: 14px 18px; margin: 14px 0; text-align: left;">
           <h4 style="font-size: 0.88rem; font-weight: 800; color: #8d191d; margin: 0 0 10px 0; display:flex; align-items:center; gap:6px;">
             <span>📋</span> Bill Details
@@ -849,10 +1029,10 @@ export function initCheckoutModal(showToast) {
             <span>Items Subtotal (${items.length} snack${items.length === 1 ? '' : 's'})</span>
             <span style="font-weight:600;">₹${subtotalAmount.toLocaleString('en-IN')}</span>
           </div>
-          ${paymentInfo.discount > 0 ? `
+          ${discountAmount > 0 ? `
             <div style="display:flex; justify-content:space-between; font-size:0.85rem; color:#16a34a; font-weight:700; margin-bottom:6px;">
-              <span>Discount (${paymentInfo.couponCode || 'Promo'})</span>
-              <span>-₹${paymentInfo.discount.toLocaleString('en-IN')}</span>
+              <span>Discount (${order.couponCode || 'Promo'})</span>
+              <span>-₹${discountAmount.toLocaleString('en-IN')}</span>
             </div>
           ` : ''}
           <div style="display:flex; justify-content:space-between; font-size:0.85rem; color:#475569; margin-bottom:6px;">
@@ -860,15 +1040,15 @@ export function initCheckoutModal(showToast) {
             <span style="color:#166534; font-weight:700;">${deliveryFeeAmount === 0 ? 'FREE' : `₹${deliveryFeeAmount}`}</span>
           </div>
           <div style="display:flex; justify-content:space-between; font-size:1rem; font-weight:900; color:#8d191d; padding-top:8px; border-top:1px solid rgba(141, 25, 29, 0.15); margin-top:4px;">
-            <span>Total ${isCod ? 'Payable (COD)' : 'to Pay via WhatsApp'}</span>
+            <span>Total ${isCod ? 'Payable (COD)' : 'Paid via Razorpay'}</span>
             <span>₹${total.toLocaleString('en-IN')}</span>
           </div>
         </div>
 
         <div class="success-actions">
           <a href="${waUrl}" 
-             target="_blank" class="btn-whatsapp-order" style="background:#25d366 !important; color:#ffffff !important; padding:12px 22px !important; border-radius:10px !important; font-weight:800 !important; font-size:0.92rem !important; text-decoration:none !important; display:inline-flex !important; align-items:center !important; justify-content:center !important; gap:8px !important; box-shadow:0 6px 18px rgba(37,211,102,0.4) !important; border:none !important;">
-            <span style="font-size: 1.1rem; line-height: 1;">💬</span> <span style="color:#ffffff !important; font-weight:800 !important;">${isCod ? 'Track Order on WhatsApp' : 'Open WhatsApp & Pay Order'}</span>
+             target="_blank" rel="noopener" class="btn-whatsapp-order" style="background:#25d366 !important; color:#ffffff !important; padding:12px 22px !important; border-radius:10px !important; font-weight:800 !important; font-size:0.92rem !important; text-decoration:none !important; display:inline-flex !important; align-items:center !important; justify-content:center !important; gap:8px !important; box-shadow:0 6px 18px rgba(37,211,102,0.4) !important; border:none !important;">
+            <span style="font-size: 1.1rem; line-height: 1;">💬</span> <span style="color:#ffffff !important; font-weight:800 !important;">Send Confirmation on WhatsApp</span>
           </a>
           <button type="button" class="btn-order-done" id="success-done-btn" style="background:#ffffff !important; border:1.5px solid #8d191d !important; color:#8d191d !important; padding:12px 22px !important; border-radius:10px !important; font-weight:800 !important; font-size:0.92rem !important; cursor:pointer !important; display:inline-flex !important; align-items:center !important; justify-content:center !important;">
             Continue Shopping
@@ -876,7 +1056,7 @@ export function initCheckoutModal(showToast) {
         </div>
 
         <div class="success-contact-note">
-          Need immediate support? Call Keerthi Bakery Helpdesk: <strong>+91 94471 23450</strong> (8 AM - 10:30 PM)
+          Need immediate support? Call Keerthi Bakery Helpdesk: <strong>${WHATSAPP_PAYMENT_CONFIG.displayPhone}</strong> (8 AM - 10:30 PM)
         </div>
       </div>
     `;
